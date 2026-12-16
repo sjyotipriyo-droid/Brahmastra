@@ -1,0 +1,29 @@
+﻿<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Outer Agni Gold Chakra Ring -->
+    <path
+        android:strokeColor="#F59E0B"
+        android:strokeWidth="3.5"
+        android:fillColor="#00000000"
+        android:pathData="M54,24 A30,30 0 1,1 53.99,24 Z" />
+    <!-- Inner Cyber Shield Ring -->
+    <path
+        android:strokeColor="#38BDF8"
+        android:strokeWidth="1.8"
+        android:fillColor="#00000000"
+        android:pathData="M54,32 A22,22 0 1,1 53.99,32 Z" />
+    <!-- 8-Point Celestial Astra Blades -->
+    <path
+        android:fillColor="#F59E0B"
+        android:pathData="M54,16 L58,34 L54,30 L50,34 Z M54,92 L58,74 L54,78 L50,74 Z M16,54 L34,50 L30,54 L34,58 Z M92,54 L74,50 L78,54 L74,58 Z" />
+    <!-- Center Core Diamond -->
+    <path
+        android:fillColor="#FBBF24"
+        android:pathData="M54,42 L64,54 L54,66 L44,54 Z" />
+    <path
+        android:fillColor="#0B0F19"
+        android:pathData="M54,48 L59,54 L54,60 L49,54 Z" />
+</vector>
