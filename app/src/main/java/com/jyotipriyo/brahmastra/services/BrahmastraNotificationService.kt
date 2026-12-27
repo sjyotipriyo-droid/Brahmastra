@@ -16,8 +16,6 @@ import android.os.VibratorManager
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import androidx.core.app.NotificationCompat
-import com.jyotipriyo.brahmastra.core.BrahmastraPrefs
-import com.jyotipriyo.brahmastra.core.WorkingMode
 import kotlinx.coroutines.*
 import java.util.concurrent.ConcurrentHashMap
 
@@ -45,18 +43,23 @@ class BrahmastraNotificationService : NotificationListenerService() {
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
+        try { if (sbn != null) OtpVaultHelper.captureFromNotification(applicationContext, sbn) } catch (_: Exception) {}
         sbn ?: return
         if (sbn.packageName == packageName) return
 
-        val prefs = BrahmastraPrefs(this)
+        val prefs = getSharedPreferences("brahmastra_prefs", Context.MODE_PRIVATE)
         val extras = sbn.notification.extras ?: return
         val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim() ?: return
-        val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.trim() ?: return
+        val text = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()?.trim()
+            ?: extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.trim()
+            ?: return
 
         if (title.isEmpty() || text.isEmpty()) return
 
-        // 1. Local Anti-Delete Vault (normal messages)
-        if (prefs.antiDeleteEnabled && sbn.packageName in whatsappPackages) {
+        val activeMode = prefs.getString("active_working_mode", "Normal") ?: "Normal"
+
+        // 1. Local Anti-Delete Vault (WhatsApp messages)
+        if (sbn.packageName in whatsappPackages) {
             synchronized(BrahmastraRuntime.antiDeleteVault) {
                 BrahmastraRuntime.antiDeleteVault.add(0, "$title: $text")
                 if (BrahmastraRuntime.antiDeleteVault.size > 50) {
@@ -65,59 +68,136 @@ class BrahmastraNotificationService : NotificationListenerService() {
             }
         }
 
-        // 2. VIP Vibrate Bypass (works even when phone is on Mute)
-        if (prefs.vipBypassEnabled) {
-            val vips = prefs.vipContactsRaw.split(",").map { it.trim().lowercase() }.filter { it.isNotEmpty() }
-            if (vips.any { title.lowercase().contains(it) }) {
+        // 2. VIP Vibrate Bypass (Synced with WhatsApp-style VIP Contact Picker)
+        if (prefs.getBoolean("vip_bypass_on", false)) {
+            val vipSet = prefs.getStringSet("vip_contacts_set", emptySet()) ?: emptySet()
+            if (isVipMatch(title, vipSet)) {
                 triggerVipVibration()
             }
         }
 
-        // 3. Offline Phishing Link Guard
-        if (prefs.phishingGuardEnabled && isSuspiciousPhishing(text)) {
-            postLocalAlert(
-                id = 9001,
-                title = "Phishing Link Alert",
-                message = "Suspicious link detected from $title. Verify before clicking!"
-            )
+        // 3. Offline Phishing Link Guard (Synced with App Selector)
+        if (prefs.getBoolean("phishing_guard_on", true)) {
+            val phishingApps = prefs.getStringSet(
+                "phishing_guard_apps",
+                setOf("WhatsApp", "SMS", "Telegram")
+            ) ?: setOf("WhatsApp", "SMS", "Telegram")
+
+            if (matchesSelectedApp(sbn.packageName, phishingApps) && isSuspiciousPhishing(text)) {
+                postLocalAlert(
+                    id = 9001,
+                    title = "Phishing Link Alert",
+                    message = "Suspicious link detected from $title. Verify before clicking!"
+                )
+            }
         }
 
-        // 4. Smart Multi-OTP Buffer (Active in all modes except Sleep)
-        if (prefs.smartOtpEnabled && prefs.activeMode != WorkingMode.SLEEP) {
+        // 4. Smart Multi-OTP Buffer (Active in all modes except Sleep Mode)
+        if (activeMode != "Sleep Mode") {
             handlePotentialOtp(title, text)
         }
 
-        // 5. WhatsApp Offline Auto-Reply (Direct Reply API + Cooldown)
-        if (prefs.autoReplyEnabled && sbn.packageName in whatsappPackages) {
-            handleWhatsAppAutoReply(sbn, title, prefs)
+        // 5. Smart On-Device Auto-Reply (Synced with AutoReplyTab)
+        if (prefs.getBoolean("auto_reply_on", false)) {
+            val replyApps = prefs.getStringSet("auto_reply_apps", setOf("WhatsApp")) ?: setOf("WhatsApp")
+            if (matchesSelectedApp(sbn.packageName, replyApps)) {
+                handleSmartAutoReply(sbn, title, extras, prefs)
+            }
         }
     }
 
-    private fun handleWhatsAppAutoReply(sbn: StatusBarNotification, sender: String, prefs: BrahmastraPrefs) {
-        // Skip group chats (usually contain ":")
-        if (sender.contains(":")) return
+    private fun matchesSelectedApp(pkg: String, selectedApps: Set<String>): Boolean {
+        val lower = pkg.lowercase()
+        return selectedApps.any { app ->
+            when (app.trim().lowercase()) {
+                "whatsapp" -> lower == "com.whatsapp" || lower == "com.whatsapp.w4b"
+                "whatsapp business" -> lower == "com.whatsapp.w4b"
+                "telegram" -> lower.contains("telegram")
+                "instagram" -> lower == "com.instagram.android"
+                "sms", "messages" -> lower.contains("messaging") || lower.contains("mms") || lower.contains("sms")
+                "gmail" -> lower == "com.google.android.gm"
+                "messenger" -> lower == "com.facebook.orca"
+                else -> lower.contains(app.trim().lowercase())
+            }
+        }
+    }
 
-        // Unknown Number Detector (offline check: starts with + or mostly digits)
+    private fun isVipMatch(senderTitle: String, vipEntries: Set<String>): Boolean {
+        if (vipEntries.isEmpty()) return false
+        val lowerTitle = senderTitle.lowercase()
+        val titleDigits = senderTitle.replace(Regex("[^0-9]"), "")
+
+        return vipEntries.any { entry ->
+            val namePart = entry.substringBefore("•")
+                .substringBefore("(")
+                .substringBefore("—")
+                .substringBefore(" - ")
+                .trim()
+                .lowercase()
+            val entryDigits = entry.replace(Regex("[^0-9]"), "")
+            val last10 = if (entryDigits.length >= 10) entryDigits.takeLast(10) else ""
+
+            val nameMatch = namePart.length >= 2 && lowerTitle.contains(namePart)
+            val numMatch = last10.isNotEmpty() && titleDigits.contains(last10)
+            nameMatch || numMatch
+        }
+    }
+
+    private fun parseCooldownMs(cooldownLabel: String): Long {
+        val lower = cooldownLabel.lowercase()
+        if (lower.contains("none") || lower.contains("off") || lower.contains("instant")) return 0L
+        val num = Regex("""(\d+)""").find(lower)?.groupValues?.get(1)?.toLongOrNull() ?: 15L
+        return when {
+            lower.contains("day") || lower.contains("24") -> num * 60 * 60 * 1000L
+            lower.contains("hr") || lower.contains("hour") -> num * 60 * 60 * 1000L
+            lower.contains("sec") -> num * 1000L
+            else -> num * 60 * 1000L
+        }
+    }
+
+    private fun handleSmartAutoReply(
+        sbn: StatusBarNotification,
+        sender: String,
+        extras: Bundle,
+        prefs: android.content.SharedPreferences
+    ) {
+        val ignoreGroups = prefs.getBoolean("auto_reply_ignore_groups", true)
+        val isGroupNotif = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            extras.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION, false)
+        } else {
+            false
+        }
+        if (ignoreGroups && (sender.contains(":") || isGroupNotif)) return
+
+        val rule = prefs.getString("auto_reply_rule", "Everyone") ?: "Everyone"
         val isUnknown = sender.startsWith("+") || sender.replace(Regex("[^0-9]"), "").length >= 10
-        if (prefs.unknownOnly && !isUnknown) return
+        if (rule.contains("Unknown", ignoreCase = true) && !isUnknown) return
+        if (rule.contains("Contact", ignoreCase = true) && isUnknown) return
 
-        // 24-hour Cooldown check per contact
+        val cooldownLabel = prefs.getString("auto_reply_cooldown", "15 min") ?: "15 min"
+        val cooldownMs = parseCooldownMs(cooldownLabel)
+        val cooldownKey = "${sbn.packageName}|$sender"
         val now = System.currentTimeMillis()
-        val lastReplied = replyCooldowns[sender] ?: 0L
-        if (now - lastReplied < 24 * 60 * 60 * 1000L) return
+        val lastReplied = replyCooldowns[cooldownKey] ?: 0L
+        if (cooldownMs > 0L && now - lastReplied < cooldownMs) return
 
         val actions = sbn.notification.actions ?: return
         val replyAction = actions.firstOrNull { !it.remoteInputs.isNullOrEmpty() } ?: return
         val remoteInput = replyAction.remoteInputs.first()
 
-        replyCooldowns[sender] = now
+        val replyMsg = prefs.getString(
+            "auto_reply_msg",
+            "I'm currently busy. I'll get back to you soon."
+        )?.takeIf { it.isNotBlank() } ?: "I'm currently busy. I'll get back to you soon."
+
+        replyCooldowns[cooldownKey] = now
 
         scope.launch {
-            delay(prefs.humanDelaySec * 1000L)
+            delay(3000L) // Natural 3-second human delay
             try {
                 val intent = Intent()
                 val bundle = Bundle().apply {
-                    putCharSequence(remoteInput.resultKey, prefs.greetingMessage)
+                    putCharSequence(remoteInput.resultKey, replyMsg)
                 }
                 RemoteInput.addResultsToIntent(arrayOf(remoteInput), intent, bundle)
                 replyAction.actionIntent.send(this@BrahmastraNotificationService, 0, intent)
@@ -146,7 +226,7 @@ class BrahmastraNotificationService : NotificationListenerService() {
 
         otpBufferJob?.cancel()
         otpBufferJob = scope.launch {
-            delay(2000L) // 2-second smart buffer
+            delay(2000L)
             val batch: List<OtpEntry>
             synchronized(pendingOtpBuffer) {
                 batch = pendingOtpBuffer.toList()
@@ -177,8 +257,10 @@ class BrahmastraNotificationService : NotificationListenerService() {
     }
 
     private fun copyToClipboard(label: String, text: String) {
-        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        clipboard.setPrimaryClip(ClipData.newPlainText(label, text))
+        try {
+            val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            clipboard.setPrimaryClip(ClipData.newPlainText(label, text))
+        } catch (_: Exception) {}
     }
 
     private fun triggerVipVibration() {

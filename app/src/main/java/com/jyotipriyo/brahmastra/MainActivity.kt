@@ -24,9 +24,11 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -37,14 +39,25 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+
+data class PhoneContactItem(
+    val name: String,
+    val number: String
+) {
+    val displayEntry: String get() = "$name ($number)"
+}
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -78,7 +91,7 @@ fun BrahmastraRootApp() {
             theme = currentTheme,
             onThemeSelected = { newTheme ->
                 currentTheme = newTheme
-                prefs.edit().putString("app_theme", newTheme.name).apply()
+                prefs.edit().putString("app_theme", newTheme.name).apply(); context.sendBroadcast(Intent(com.jyotipriyo.brahmastra.services.FloatingToggleService.ACTION_THEME_CHANGED).setPackage(context.packageName))
             }
         )
     }
@@ -123,7 +136,8 @@ fun ProfessionalSplashScreen(theme: AppThemePreset, onFinished: () -> Unit) {
                 Image(
                     painter = painterResource(id = R.drawable.ic_brahmastra_logo),
                     contentDescription = "Brahmastra Logo",
-                    modifier = Modifier.fillMaxSize()
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize().scale(1.16f)
                 )
             }
             Spacer(modifier = Modifier.height(20.dp))
@@ -168,9 +182,11 @@ fun BrahmastraMainShell(
                         Image(
                             painter = painterResource(id = R.drawable.ic_brahmastra_logo),
                             contentDescription = null,
+                            contentScale = ContentScale.Crop,
                             modifier = Modifier
                                 .size(30.dp)
                                 .clip(RoundedCornerShape(8.dp))
+                                .scale(1.16f)
                         )
                         Spacer(modifier = Modifier.width(10.dp))
                         Column {
@@ -194,7 +210,7 @@ fun BrahmastraMainShell(
             NavigationBar(containerColor = theme.surface, tonalElevation = 0.dp) {
                 val tabs = listOf(
                     Triple("Home", Icons.Default.Home, 0),
-                    Triple("Auto-Reply", Icons.Default.Send, 1),
+                    Triple("Auto-Reply", Icons.AutoMirrored.Filled.Send, 1),
                     Triple("Shield", Icons.Default.Lock, 2),
                     Triple("Tools", Icons.Default.Build, 3)
                 )
@@ -282,17 +298,122 @@ fun BrahmastraMainShell(
 }
 
 @Composable
+fun SelectableChipGrid(
+    items: List<String>,
+    selectedItems: Set<String>,
+    theme: AppThemePreset,
+    columns: Int = 2,
+    onToggle: (String) -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        items.chunked(columns).forEach { rowItems ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                rowItems.forEach { item ->
+                    val selected = selectedItems.contains(item)
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (selected) theme.accentSoft else theme.bg)
+                            .border(
+                                1.dp,
+                                if (selected) theme.accent else Color.White.copy(alpha = 0.1f),
+                                RoundedCornerShape(10.dp)
+                            )
+                            .clickable { onToggle(item) }
+                            .padding(horizontal = 10.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        if (selected) {
+                            Icon(Icons.Default.Check, contentDescription = null, tint = theme.accent, modifier = Modifier.size(15.dp))
+                            Spacer(modifier = Modifier.width(5.dp))
+                        }
+                        Text(
+                            item,
+                            color = if (selected) theme.accent else theme.textPrimary,
+                            fontSize = 12.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            maxLines = 1
+                        )
+                    }
+                }
+                if (rowItems.size < columns) {
+                    repeat(columns - rowItems.size) {
+                        Spacer(modifier = Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 fun HomeTab(theme: AppThemePreset) {
     val context = LocalContext.current
-    var activeMode by remember { mutableStateOf("Normal") }
-    var floatingEnabled by remember { mutableStateOf(false) }
+    val prefs = remember { context.getSharedPreferences("brahmastra_prefs", Context.MODE_PRIVATE) }
+    val lifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+
+    var activeMode by remember {
+        mutableStateOf(prefs.getString("active_working_mode", "Normal") ?: "Normal")
+    }
+    var floatingEnabled by remember {
+        mutableStateOf(com.jyotipriyo.brahmastra.services.FloatingToggleService.isRunning)
+    }
+
+    fun hasNotifAccess(): Boolean {
+        val enabled = Settings.Secure.getString(context.contentResolver, "enabled_notification_listeners") ?: ""
+        return enabled.contains(context.packageName)
+    }
+
+    var notifGranted by remember { mutableStateOf(hasNotifAccess()) }
+    var overlayGranted by remember { mutableStateOf(Settings.canDrawOverlays(context)) }
+
+    // Refresh permissions & service state whenever returning to app
+    DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                notifGranted = hasNotifAccess()
+                overlayGranted = Settings.canDrawOverlays(context)
+                floatingEnabled = com.jyotipriyo.brahmastra.services.FloatingToggleService.isRunning
+                activeMode = prefs.getString("active_working_mode", "Normal") ?: "Normal"
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    // Listen to live mode changes from the Floating Pill
+    DisposableEffect(context) {
+        val receiver = object : android.content.BroadcastReceiver() {
+            override fun onReceive(ctx: Context?, intent: Intent?) {
+                val m = intent?.getStringExtra(com.jyotipriyo.brahmastra.services.FloatingToggleService.EXTRA_MODE)
+                if (!m.isNullOrEmpty()) activeMode = m
+                floatingEnabled = com.jyotipriyo.brahmastra.services.FloatingToggleService.isRunning
+            }
+        }
+        val filter = android.content.IntentFilter().apply {
+            addAction(com.jyotipriyo.brahmastra.services.FloatingToggleService.ACTION_MODE_CHANGED)
+            addAction(com.jyotipriyo.brahmastra.services.FloatingToggleService.ACTION_STATE_SYNC)
+        }
+        ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        onDispose {
+            try { context.unregisterReceiver(receiver) } catch (_: Exception) {}
+        }
+    }
+
+    val modeDescriptions = mapOf(
+        "Normal" to "Standard behavior • All alerts normal",
+        "Study Mode" to "Deep focus • Non-VIP alerts muted + Auto-Reply ready",
+        "Gaming Mode" to "Distraction-free • Landscape edge-dock optimized",
+        "Sleep Mode" to "Night silence • Only VIP bypass alerts allowed"
+    )
 
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
         contentPadding = PaddingValues(vertical = 12.dp)
     ) {
-        // Zero-Internet Trust Badge
         item {
             Card(
                 colors = CardDefaults.cardColors(containerColor = theme.surface),
@@ -313,10 +434,21 @@ fun HomeTab(theme: AppThemePreset) {
             }
         }
 
-        // Working Modes
         item {
-            Text("Working Modes", color = theme.textPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Working Modes", color = theme.textPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp, modifier = Modifier.weight(1f))
+                Text(activeMode, color = theme.accent, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+            }
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                modeDescriptions[activeMode] ?: "",
+                color = theme.textSecondary,
+                fontSize = 12.sp
+            )
+            Spacer(modifier = Modifier.height(10.dp))
             val modes = listOf("Normal", "Study Mode", "Gaming Mode", "Sleep Mode")
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 modes.chunked(2).forEach { rowItems ->
@@ -324,7 +456,10 @@ fun HomeTab(theme: AppThemePreset) {
                         rowItems.forEach { mode ->
                             val selected = activeMode == mode
                             Card(
-                                modifier = Modifier.weight(1f).clickable { activeMode = mode },
+                                modifier = Modifier.weight(1f).clickable {
+                                    activeMode = mode
+                                    com.jyotipriyo.brahmastra.services.ModeAutomationHelper.applyMode(context, mode)
+                                },
                                 colors = CardDefaults.cardColors(containerColor = if (selected) theme.accentSoft else theme.surface),
                                 border = BorderStroke(1.dp, if (selected) theme.accent else Color.White.copy(alpha = 0.08f)),
                                 shape = RoundedCornerShape(14.dp)
@@ -344,10 +479,10 @@ fun HomeTab(theme: AppThemePreset) {
             }
         }
 
-        // Floating Quick Toggle Preview Card
         item {
             Card(
                 colors = CardDefaults.cardColors(containerColor = theme.surface),
+                border = BorderStroke(1.dp, if (floatingEnabled) theme.accent.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.06f)),
                 shape = RoundedCornerShape(16.dp)
             ) {
                 Row(
@@ -356,13 +491,31 @@ fun HomeTab(theme: AppThemePreset) {
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text("Edge-Docked Floating Toggle", color = theme.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-                        Text("Snaps to screen edge • Separate Portrait & Landscape positions", color = theme.textSecondary, fontSize = 12.sp)
+                        Text(
+                            if (floatingEnabled) "Active on screen edge • Tap pill to switch modes"
+                            else "Snaps to screen edge • Separate Portrait & Landscape positions",
+                            color = theme.textSecondary,
+                            fontSize = 12.sp
+                        )
                     }
                     Switch(
                         checked = floatingEnabled,
-                        onCheckedChange = {
-                            floatingEnabled = it
-                            Toast.makeText(context, "Floating Engine will be wired in Step 2", Toast.LENGTH_SHORT).show()
+                        onCheckedChange = { turnOn ->
+                            if (turnOn) {
+                                if (!Settings.canDrawOverlays(context)) {
+                                    Toast.makeText(context, "Please allow Overlay permission first", Toast.LENGTH_SHORT).show()
+                                    context.startActivity(
+                                        Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))
+                                    )
+                                } else {
+                                    val svcIntent = Intent(context, com.jyotipriyo.brahmastra.services.FloatingToggleService::class.java)
+                                    ContextCompat.startForegroundService(context, svcIntent)
+                                    floatingEnabled = true
+                                }
+                            } else {
+                                context.stopService(Intent(context, com.jyotipriyo.brahmastra.services.FloatingToggleService::class.java))
+                                floatingEnabled = false
+                            }
                         },
                         colors = SwitchDefaults.colors(checkedThumbColor = theme.bg, checkedTrackColor = theme.accent)
                     )
@@ -370,41 +523,88 @@ fun HomeTab(theme: AppThemePreset) {
             }
         }
 
-        // Permissions Section
         item {
-            Text("Required Offline Permissions", color = theme.textPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-            Spacer(modifier = Modifier.height(8.dp))
-            Button(
-                onClick = { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) },
-                modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(containerColor = theme.surface, contentColor = theme.textPrimary),
-                border = BorderStroke(1.dp, theme.accent.copy(alpha = 0.4f)),
-                shape = RoundedCornerShape(12.dp)
-            ) {
-                Text("1. Grant Notification Access (Auto-Reply & OTP)", modifier = Modifier.padding(vertical = 4.dp))
-            }
-            Spacer(modifier = Modifier.height(8.dp))
-            Button(
-                onClick = {
-                    context.startActivity(
-                        Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:"))
-                    )
-                },
-                modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.buttonColors(containerColor = theme.surface, contentColor = theme.textPrimary),
-                border = BorderStroke(1.dp, theme.accent.copy(alpha = 0.4f)),
-                shape = RoundedCornerShape(12.dp)
-            ) {
-                Text("2. Grant Overlay Permission (Floating Toggle)", modifier = Modifier.padding(vertical = 4.dp))
+            if (notifGranted && overlayGranted) {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = theme.surface),
+                    border = BorderStroke(1.dp, Color(0xFF22C55E).copy(alpha = 0.35f)),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Default.Check, contentDescription = null, tint = Color(0xFF22C55E), modifier = Modifier.size(20.dp))
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            "All Offline Permissions Active",
+                            color = theme.textPrimary,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 13.sp
+                        )
+                    }
+                }
+            } else {
+                Text("Required Offline Permissions", color = theme.textPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                Spacer(modifier = Modifier.height(8.dp))
+                if (!notifGranted) {
+                    Button(
+                        onClick = { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(containerColor = theme.surface, contentColor = theme.textPrimary),
+                        border = BorderStroke(1.dp, theme.accent.copy(alpha = 0.4f)),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Text("1. Grant Notification Access (Auto-Reply & OTP)", modifier = Modifier.padding(vertical = 4.dp))
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
+                if (!overlayGranted) {
+                    Button(
+                        onClick = {
+                            context.startActivity(
+                                Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))
+                            )
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(containerColor = theme.surface, contentColor = theme.textPrimary),
+                        border = BorderStroke(1.dp, theme.accent.copy(alpha = 0.4f)),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Text("2. Grant Overlay Permission (Floating Toggle)", modifier = Modifier.padding(vertical = 4.dp))
+                    }
+                }
             }
         }
     }
 }
-
 @Composable
 fun AutoReplyTab(theme: AppThemePreset) {
-    var autoReplyOn by remember { mutableStateOf(false) }
-    var replyText by remember { mutableStateOf("I am currently in Focus Mode. Will get back to you soon.") }
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("brahmastra_prefs", Context.MODE_PRIVATE) }
+
+    var autoReplyOn by remember { mutableStateOf(prefs.getBoolean("auto_reply_on", false)) }
+    var replyText by remember {
+        mutableStateOf(prefs.getString("auto_reply_msg", "I am currently in Focus Mode. Will get back to you soon.") ?: "")
+    }
+    var selectedApps by remember {
+        mutableStateOf(prefs.getStringSet("auto_reply_apps", setOf("WhatsApp", "Instagram")) ?: setOf("WhatsApp"))
+    }
+    var replyRule by remember {
+        mutableStateOf(prefs.getString("auto_reply_rule", "Everyone") ?: "Everyone")
+    }
+    var ignoreGroups by remember { mutableStateOf(prefs.getBoolean("auto_reply_ignore_groups", true)) }
+    var cooldown by remember { mutableStateOf(prefs.getString("auto_reply_cooldown", "15 min") ?: "15 min") }
+
+    val availableApps = listOf("WhatsApp", "WA Business", "Instagram", "Telegram", "SMS", "Messenger")
+    val templates = listOf(
+        "In Class" to "Currently in class, will reply once I'm free.",
+        "Gaming" to "In a match right now, will text back soon!",
+        "Driving" to "Driving right now. Will call or message you shortly.",
+        "Sleeping" to "Sleeping right now. Will reply in the morning."
+    )
+    val rules = listOf("Everyone", "Contacts Only")
+    val cooldowns = listOf("5 min", "15 min", "30 min")
 
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(16.dp),
@@ -417,31 +617,123 @@ fun AutoReplyTab(theme: AppThemePreset) {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Offline Auto-Reply", color = theme.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                        Text("Humanized 2s–10s delay", color = theme.textSecondary, fontSize = 12.sp)
+                        Text("Smart Auto-Reply (On-Device)", color = theme.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                        Text("Humanized 2s–10s delay • Zero cloud", color = theme.textSecondary, fontSize = 12.sp)
                     }
                     Switch(
                         checked = autoReplyOn,
-                        onCheckedChange = { autoReplyOn = it },
+                        onCheckedChange = {
+                            autoReplyOn = it
+                            prefs.edit().putBoolean("auto_reply_on", it).apply()
+                        },
                         colors = SwitchDefaults.colors(checkedThumbColor = theme.bg, checkedTrackColor = theme.accent)
                     )
                 }
             }
         }
+
         item {
-            OutlinedTextField(
-                value = replyText,
-                onValueChange = { replyText = it },
-                label = { Text("Auto-Reply Message", color = theme.textSecondary) },
-                modifier = Modifier.fillMaxWidth(),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = theme.accent,
-                    unfocusedBorderColor = theme.textSecondary.copy(alpha = 0.4f),
-                    focusedTextColor = theme.textPrimary,
-                    unfocusedTextColor = theme.textPrimary
-                ),
-                minLines = 3
-            )
+            AnimatedVisibility(visible = autoReplyOn) {
+                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    // Target Apps Card
+                    Card(colors = CardDefaults.cardColors(containerColor = theme.surface), shape = RoundedCornerShape(16.dp)) {
+                        Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+                            Text("Target Apps", color = theme.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                            Text("Choose which apps receive auto-replies", color = theme.textSecondary, fontSize = 12.sp)
+                            Spacer(modifier = Modifier.height(10.dp))
+                            SelectableChipGrid(
+                                items = availableApps,
+                                selectedItems = selectedApps,
+                                theme = theme,
+                                columns = 2
+                            ) { app ->
+                                val updated = if (selectedApps.contains(app)) selectedApps - app else selectedApps + app
+                                selectedApps = updated
+                                prefs.edit().putStringSet("auto_reply_apps", updated).apply()
+                            }
+                        }
+                    }
+
+                    // Quick Templates + Custom Message Card
+                    Card(colors = CardDefaults.cardColors(containerColor = theme.surface), shape = RoundedCornerShape(16.dp)) {
+                        Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+                            Text("Quick Templates", color = theme.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                            Spacer(modifier = Modifier.height(8.dp))
+                            SelectableChipGrid(
+                                items = templates.map { it.first },
+                                selectedItems = emptySet(),
+                                theme = theme,
+                                columns = 2
+                            ) { label ->
+                                val msg = templates.firstOrNull { it.first == label }?.second ?: return@SelectableChipGrid
+                                replyText = msg
+                                prefs.edit().putString("auto_reply_msg", msg).apply()
+                            }
+                            Spacer(modifier = Modifier.height(12.dp))
+                            OutlinedTextField(
+                                value = replyText,
+                                onValueChange = {
+                                    replyText = it
+                                    prefs.edit().putString("auto_reply_msg", it).apply()
+                                },
+                                label = { Text("Auto-Reply Message", color = theme.textSecondary) },
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = theme.accent,
+                                    unfocusedBorderColor = theme.textSecondary.copy(alpha = 0.4f),
+                                    focusedTextColor = theme.textPrimary,
+                                    unfocusedTextColor = theme.textPrimary
+                                ),
+                                minLines = 2
+                            )
+                        }
+                    }
+
+                    // Rules & Cooldown Card
+                    Card(colors = CardDefaults.cardColors(containerColor = theme.surface), shape = RoundedCornerShape(16.dp)) {
+                        Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+                            Text("Reply Rules & Cooldown", color = theme.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                            Spacer(modifier = Modifier.height(10.dp))
+                            SelectableChipGrid(
+                                items = rules,
+                                selectedItems = setOf(replyRule),
+                                theme = theme,
+                                columns = 2
+                            ) { r ->
+                                replyRule = r
+                                prefs.edit().putString("auto_reply_rule", r).apply()
+                            }
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("Ignore Group Chats", color = theme.textPrimary, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                                Switch(
+                                    checked = ignoreGroups,
+                                    onCheckedChange = {
+                                        ignoreGroups = it
+                                        prefs.edit().putBoolean("auto_reply_ignore_groups", it).apply()
+                                    },
+                                    colors = SwitchDefaults.colors(checkedThumbColor = theme.bg, checkedTrackColor = theme.accent)
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text("Cooldown per contact (avoid spam)", color = theme.textSecondary, fontSize = 12.sp)
+                            Spacer(modifier = Modifier.height(8.dp))
+                            SelectableChipGrid(
+                                items = cooldowns,
+                                selectedItems = setOf(cooldown),
+                                theme = theme,
+                                columns = 3
+                            ) { c ->
+                                cooldown = c
+                                prefs.edit().putString("auto_reply_cooldown", c).apply()
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -451,171 +743,377 @@ fun ShieldTab(theme: AppThemePreset) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("brahmastra_prefs", Context.MODE_PRIVATE) }
 
-    var phishingGuard by remember { mutableStateOf(true) }
+    var phishingGuard by remember { mutableStateOf(prefs.getBoolean("phishing_guard_on", true)) }
+    var phishingApps by remember {
+        mutableStateOf(
+            prefs.getStringSet("phishing_guard_apps", setOf("WhatsApp", "SMS", "Telegram")) ?: setOf("WhatsApp", "SMS")
+        )
+    }
     var vipBypassOn by remember { mutableStateOf(prefs.getBoolean("vip_bypass_on", false)) }
     var vipContacts by remember {
-        val saved = prefs.getStringSet("vip_contacts_set", emptySet())?.toList() ?: emptyList()
+        val saved = prefs.getStringSet("vip_contacts_set", emptySet())?.toList()?.sorted() ?: emptyList()
         mutableStateOf(saved)
     }
+    var showMultiPicker by remember { mutableStateOf(false) }
 
-    val contactPickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickContact()
-    ) { contactUri: Uri? ->
-        if (contactUri != null) {
-            val cursor = context.contentResolver.query(contactUri, null, null, null, null)
-            cursor?.use {
-                if (it.moveToFirst()) {
-                    val nameIdx = it.getColumnIndex(ContactsContract.Contacts.DISPLAY_NAME)
-                    val idIdx = it.getColumnIndex(ContactsContract.Contacts._ID)
-                    val name = if (nameIdx >= 0) it.getString(nameIdx) else "Unknown"
-                    val contactId = if (idIdx >= 0) it.getString(idIdx) else null
-                    var number = ""
-
-                    if (contactId != null) {
-                        val phoneCursor = context.contentResolver.query(
-                            ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
-                            null,
-                            " = ?",
-                            arrayOf(contactId),
-                            null
-                        )
-                        phoneCursor?.use { pc ->
-                            if (pc.moveToFirst()) {
-                                val numIdx = pc.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
-                                if (numIdx >= 0) number = pc.getString(numIdx)
-                            }
-                        }
-                    }
-
-                    val entry = if (number.isNotBlank()) " ()" else name
-                    if (!vipContacts.contains(entry)) {
-                        val updated = vipContacts + entry
-                        vipContacts = updated
-                        prefs.edit().putStringSet("vip_contacts_set", updated.toSet()).apply()
-                    }
-                }
-            }
-        }
-    }
+    val availableShieldApps = listOf("WhatsApp", "SMS", "Telegram", "Instagram", "Gmail", "Messenger")
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (granted) {
-            contactPickerLauncher.launch(null)
+            showMultiPicker = true
         } else {
-            Toast.makeText(context, "Contacts permission needed to pick VIPs", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, "Contacts permission needed to select VIPs", Toast.LENGTH_SHORT).show()
         }
     }
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize().padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        item {
-            Card(colors = CardDefaults.cardColors(containerColor = theme.surface), shape = RoundedCornerShape(16.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Offline Phishing Link Guard", color = theme.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                        Text("Flags suspicious shortened & scam URLs", color = theme.textSecondary, fontSize = 12.sp)
+    Box(modifier = Modifier.fillMaxSize()) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            // Offline Phishing Link Guard with App Selector
+            item {
+                Card(colors = CardDefaults.cardColors(containerColor = theme.surface), shape = RoundedCornerShape(16.dp)) {
+                    Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Offline Phishing Link Guard", color = theme.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                                Text("Flags suspicious shortened & scam URLs", color = theme.textSecondary, fontSize = 12.sp)
+                            }
+                            Switch(
+                                checked = phishingGuard,
+                                onCheckedChange = {
+                                    phishingGuard = it
+                                    prefs.edit().putBoolean("phishing_guard_on", it).apply()
+                                },
+                                colors = SwitchDefaults.colors(checkedThumbColor = theme.bg, checkedTrackColor = theme.accent)
+                            )
+                        }
+
+                        AnimatedVisibility(visible = phishingGuard) {
+                            Column(modifier = Modifier.padding(top = 14.dp)) {
+                                HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
+                                Spacer(modifier = Modifier.height(10.dp))
+                                Text("Monitor Links In:", color = theme.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                                Spacer(modifier = Modifier.height(8.dp))
+                                SelectableChipGrid(
+                                    items = availableShieldApps,
+                                    selectedItems = phishingApps,
+                                    theme = theme,
+                                    columns = 2
+                                ) { app ->
+                                    val updated = if (phishingApps.contains(app)) phishingApps - app else phishingApps + app
+                                    phishingApps = updated
+                                    prefs.edit().putStringSet("phishing_guard_apps", updated).apply()
+                                }
+                            }
+                        }
                     }
-                    Switch(
-                        checked = phishingGuard,
-                        onCheckedChange = { phishingGuard = it },
-                        colors = SwitchDefaults.colors(checkedThumbColor = theme.bg, checkedTrackColor = theme.accent)
-                    )
                 }
             }
-        }
 
-        // Smart VIP Vibrate Bypass
-        item {
-            Card(colors = CardDefaults.cardColors(containerColor = theme.surface), shape = RoundedCornerShape(16.dp)) {
-                Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("VIP Vibrate Bypass", color = theme.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                            Text("Allow selected contacts to bypass silent/focus mode", color = theme.textSecondary, fontSize = 12.sp)
+            // Smart VIP Vibrate Bypass
+            item {
+                Card(colors = CardDefaults.cardColors(containerColor = theme.surface), shape = RoundedCornerShape(16.dp)) {
+                    Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("VIP Vibrate Bypass", color = theme.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                                Text("Allow selected contacts to bypass silent/focus mode", color = theme.textSecondary, fontSize = 12.sp)
+                            }
+                            Switch(
+                                checked = vipBypassOn,
+                                onCheckedChange = {
+                                    vipBypassOn = it
+                                    prefs.edit().putBoolean("vip_bypass_on", it).apply()
+                                },
+                                colors = SwitchDefaults.colors(checkedThumbColor = theme.bg, checkedTrackColor = theme.accent)
+                            )
                         }
-                        Switch(
-                            checked = vipBypassOn,
-                            onCheckedChange = {
-                                vipBypassOn = it
-                                prefs.edit().putBoolean("vip_bypass_on", it).apply()
-                            },
-                            colors = SwitchDefaults.colors(checkedThumbColor = theme.bg, checkedTrackColor = theme.accent)
-                        )
-                    }
 
-                    AnimatedVisibility(visible = vipBypassOn) {
-                        Column(modifier = Modifier.padding(top = 14.dp)) {
-                            HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
-                            Spacer(modifier = Modifier.height(12.dp))
+                        AnimatedVisibility(visible = vipBypassOn) {
+                            Column(modifier = Modifier.padding(top = 14.dp)) {
+                                HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
+                                Spacer(modifier = Modifier.height(12.dp))
 
-                            if (vipContacts.isEmpty()) {
-                                Text(
-                                    "No VIP contacts added yet.",
-                                    color = theme.textSecondary,
-                                    fontSize = 12.sp
-                                )
-                            } else {
-                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    vipContacts.forEach { contact ->
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .clip(RoundedCornerShape(10.dp))
-                                                .background(theme.bg)
-                                                .border(1.dp, theme.accent.copy(alpha = 0.3f), RoundedCornerShape(10.dp))
-                                                .padding(horizontal = 12.dp, vertical = 8.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Icon(Icons.Default.Person, contentDescription = null, tint = theme.accent, modifier = Modifier.size(18.dp))
-                                            Spacer(modifier = Modifier.width(8.dp))
-                                            Text(contact, color = theme.textPrimary, fontSize = 13.sp, modifier = Modifier.weight(1f))
-                                            IconButton(
-                                                onClick = {
-                                                    val updated = vipContacts - contact
-                                                    vipContacts = updated
-                                                    prefs.edit().putStringSet("vip_contacts_set", updated.toSet()).apply()
-                                                },
-                                                modifier = Modifier.size(24.dp)
+                                if (vipContacts.isEmpty()) {
+                                    Text(
+                                        "No VIP contacts added yet.",
+                                        color = theme.textSecondary,
+                                        fontSize = 12.sp
+                                    )
+                                } else {
+                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        vipContacts.forEach { contact ->
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clip(RoundedCornerShape(10.dp))
+                                                    .background(theme.bg)
+                                                    .border(1.dp, theme.accent.copy(alpha = 0.3f), RoundedCornerShape(10.dp))
+                                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                                verticalAlignment = Alignment.CenterVertically
                                             ) {
-                                                Icon(Icons.Default.Close, contentDescription = "Remove", tint = theme.textSecondary, modifier = Modifier.size(16.dp))
+                                                Icon(Icons.Default.Person, contentDescription = null, tint = theme.accent, modifier = Modifier.size(18.dp))
+                                                Spacer(modifier = Modifier.width(8.dp))
+                                                Text(contact, color = theme.textPrimary, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                                                IconButton(
+                                                    onClick = {
+                                                        val updated = vipContacts - contact
+                                                        vipContacts = updated
+                                                        prefs.edit().putStringSet("vip_contacts_set", updated.toSet()).apply()
+                                                    },
+                                                    modifier = Modifier.size(24.dp)
+                                                ) {
+                                                    Icon(Icons.Default.Close, contentDescription = "Remove", tint = theme.textSecondary, modifier = Modifier.size(16.dp))
+                                                }
                                             }
                                         }
                                     }
                                 }
-                            }
 
-                            Spacer(modifier = Modifier.height(12.dp))
-                            Button(
-                                onClick = {
-                                    if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED) {
-                                        contactPickerLauncher.launch(null)
-                                    } else {
-                                        permissionLauncher.launch(Manifest.permission.READ_CONTACTS)
-                                    }
-                                },
-                                modifier = Modifier.fillMaxWidth(),
-                                colors = ButtonDefaults.buttonColors(containerColor = theme.accent, contentColor = theme.bg),
-                                shape = RoundedCornerShape(10.dp)
-                            ) {
-                                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Add Contact from Phone", fontWeight = FontWeight.Bold)
+                                Spacer(modifier = Modifier.height(12.dp))
+                                Button(
+                                    onClick = {
+                                        if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED) {
+                                            showMultiPicker = true
+                                        } else {
+                                            permissionLauncher.launch(Manifest.permission.READ_CONTACTS)
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    colors = ButtonDefaults.buttonColors(containerColor = theme.accent, contentColor = theme.bg),
+                                    shape = RoundedCornerShape(10.dp)
+                                ) {
+                                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Add Contacts from Phone", fontWeight = FontWeight.Bold)
+                                }
                             }
                         }
                     }
                 }
             }
         }
+
+        if (showMultiPicker) {
+            androidx.activity.compose.BackHandler(onBack = { showMultiPicker = false })
+            WhatsAppStyleContactPickerDialog(
+                theme = theme,
+                alreadyAdded = vipContacts.toSet(),
+                onDismiss = { showMultiPicker = false },
+                onConfirm = { newlySelected ->
+                    val merged = (vipContacts + newlySelected).distinct().sorted()
+                    vipContacts = merged
+                    prefs.edit().putStringSet("vip_contacts_set", merged.toSet()).apply()
+                    showMultiPicker = false
+                }
+            )
+        }
     }
 }
 
+@Composable
+fun WhatsAppStyleContactPickerDialog(
+    theme: AppThemePreset,
+    alreadyAdded: Set<String>,
+    onDismiss: () -> Unit,
+    onConfirm: (List<String>) -> Unit
+) {
+    val context = LocalContext.current
+    var allContacts by remember { mutableStateOf<List<PhoneContactItem>>(emptyList()) }
+    var isLoading by remember { mutableStateOf(true) }
+    var searchQuery by remember { mutableStateOf("") }
+    val selectedEntries = remember { mutableStateListOf<String>() }
+
+    LaunchedEffect(Unit) {
+        allContacts = withContext(Dispatchers.IO) {
+            val result = mutableListOf<PhoneContactItem>()
+            val seen = mutableSetOf<String>()
+            try {
+                val cursor = context.contentResolver.query(
+                    ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                    arrayOf(
+                        ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+                        ContactsContract.CommonDataKinds.Phone.NUMBER
+                    ),
+                    null,
+                    null,
+                    "${ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME} ASC"
+                )
+                cursor?.use { c ->
+                    val nameIdx = c.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
+                    val numIdx = c.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
+                    while (c.moveToNext()) {
+                        val name = if (nameIdx >= 0) c.getString(nameIdx)?.trim() ?: "" else ""
+                        val rawNum = if (numIdx >= 0) c.getString(numIdx)?.trim() ?: "" else ""
+                        val cleanNum = rawNum.replace("\\s+".toRegex(), "")
+                        if (name.isNotEmpty() && cleanNum.isNotEmpty() && seen.add("$name|$cleanNum")) {
+                            result.add(PhoneContactItem(name, rawNum))
+                        }
+                    }
+                }
+            } catch (_: Exception) {
+            }
+            result
+        }
+        isLoading = false
+    }
+
+    val filtered = remember(allContacts, searchQuery) {
+        if (searchQuery.isBlank()) allContacts
+        else allContacts.filter {
+            it.name.contains(searchQuery, ignoreCase = true) ||
+                it.number.contains(searchQuery, ignoreCase = true)
+        }
+    }
+
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = theme.bg
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .imePadding()
+                .padding(horizontal = 16.dp, vertical = 12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Select VIP Contacts", color = theme.textPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        if (selectedEntries.isEmpty()) "Tap contacts to select multiple"
+                        else "${selectedEntries.size} selected",
+                        color = theme.accent,
+                        fontSize = 12.sp
+                    )
+                }
+                IconButton(onClick = onDismiss) {
+                    Icon(Icons.Default.Close, contentDescription = "Close", tint = theme.textSecondary)
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                placeholder = { Text("Search name or number...", color = theme.textSecondary, fontSize = 13.sp) },
+                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = theme.accent) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = theme.accent,
+                    unfocusedBorderColor = Color.White.copy(alpha = 0.12f),
+                    focusedTextColor = theme.textPrimary,
+                    unfocusedTextColor = theme.textPrimary
+                )
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                if (isLoading) {
+                    CircularProgressIndicator(
+                        color = theme.accent,
+                        modifier = Modifier.align(Alignment.Center)
+                    )
+                } else if (filtered.isEmpty()) {
+                    Text(
+                        "No contacts found.",
+                        color = theme.textSecondary,
+                        modifier = Modifier.align(Alignment.Center)
+                    )
+                } else {
+                    LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(filtered) { item ->
+                            val entry = item.displayEntry
+                            val isAlready = alreadyAdded.contains(entry)
+                            val isSelected = selectedEntries.contains(entry) || isAlready
+
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(if (isSelected) theme.accentSoft else theme.surface)
+                                    .border(
+                                        1.dp,
+                                        if (isSelected) theme.accent else Color.Transparent,
+                                        RoundedCornerShape(12.dp)
+                                    )
+                                    .clickable(enabled = !isAlready) {
+                                        if (selectedEntries.contains(entry)) {
+                                            selectedEntries.remove(entry)
+                                        } else {
+                                            selectedEntries.add(entry)
+                                        }
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(38.dp)
+                                        .clip(CircleShape)
+                                        .background(if (isSelected) theme.accent else theme.bg),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (isSelected) {
+                                        Icon(Icons.Default.Check, contentDescription = null, tint = theme.bg, modifier = Modifier.size(20.dp))
+                                    } else {
+                                        Text(
+                                            item.name.take(1).uppercase(),
+                                            color = theme.accent,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(item.name, color = theme.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                                    Text(
+                                        if (isAlready) "${item.number} • Already VIP" else item.number,
+                                        color = theme.textSecondary,
+                                        fontSize = 12.sp
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Button(
+                onClick = { onConfirm(selectedEntries.toList()) },
+                enabled = selectedEntries.isNotEmpty(),
+                modifier = Modifier.fillMaxWidth().height(48.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = theme.accent,
+                    contentColor = theme.bg,
+                    disabledContainerColor = theme.surface,
+                    disabledContentColor = theme.textSecondary
+                ),
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    if (selectedEntries.isEmpty()) "Select Contacts to Add"
+                    else "Add Selected (${selectedEntries.size})",
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+    }
+}
 @Composable
 fun ToolsTab(theme: AppThemePreset) {
     val context = LocalContext.current
@@ -636,7 +1134,7 @@ fun ToolsTab(theme: AppThemePreset) {
             val (title, desc, icon) = tools[idx]
             Card(
                 modifier = Modifier.fillMaxWidth().clickable {
-                    Toast.makeText(context, " — Coming in Step 3", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, "$title — Coming in Step 3", Toast.LENGTH_SHORT).show()
                 },
                 colors = CardDefaults.cardColors(containerColor = theme.surface),
                 border = BorderStroke(1.dp, Color.White.copy(alpha = 0.06f)),
@@ -665,3 +1163,11 @@ fun ToolsTab(theme: AppThemePreset) {
         }
     }
 }
+
+
+
+
+
+
+
+
