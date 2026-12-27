@@ -368,6 +368,14 @@ fun HomeTab(theme: AppThemePreset) {
 
     var notifGranted by remember { mutableStateOf(hasNotifAccess()) }
     var overlayGranted by remember { mutableStateOf(Settings.canDrawOverlays(context)) }
+    fun hasPostNotif(): Boolean =
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        } else true
+    var postNotifGranted by remember { mutableStateOf(hasPostNotif()) }
+    val postNotifLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted -> postNotifGranted = granted }
 
     // Refresh permissions & service state whenever returning to app
     DisposableEffect(lifecycleOwner) {
@@ -375,6 +383,7 @@ fun HomeTab(theme: AppThemePreset) {
             if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
                 notifGranted = hasNotifAccess()
                 overlayGranted = Settings.canDrawOverlays(context)
+                postNotifGranted = hasPostNotif()
                 floatingEnabled = com.jyotipriyo.brahmastra.services.FloatingToggleService.isRunning
                 activeMode = prefs.getString("active_working_mode", "Normal") ?: "Normal"
             }
@@ -524,7 +533,7 @@ fun HomeTab(theme: AppThemePreset) {
         }
 
         item {
-            if (notifGranted && overlayGranted) {
+            if (notifGranted && overlayGranted && postNotifGranted) {
                 Card(
                     colors = CardDefaults.cardColors(containerColor = theme.surface),
                     border = BorderStroke(1.dp, Color(0xFF22C55E).copy(alpha = 0.35f)),
@@ -572,6 +581,18 @@ fun HomeTab(theme: AppThemePreset) {
                         shape = RoundedCornerShape(12.dp)
                     ) {
                         Text("2. Grant Overlay Permission (Floating Toggle)", modifier = Modifier.padding(vertical = 4.dp))
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
+                if (!postNotifGranted && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                    Button(
+                        onClick = { postNotifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(containerColor = theme.surface, contentColor = theme.textPrimary),
+                        border = BorderStroke(1.dp, theme.accent.copy(alpha = 0.4f)),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Text("3. Allow Alert Notifications (Phishing & OTP)", modifier = Modifier.padding(vertical = 4.dp))
                     }
                 }
             }
@@ -1163,6 +1184,7 @@ fun ToolsTab(theme: AppThemePreset) {
         }
     }
 }
+
 
 
 
