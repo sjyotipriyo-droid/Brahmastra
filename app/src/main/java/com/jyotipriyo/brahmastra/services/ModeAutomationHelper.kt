@@ -1,18 +1,30 @@
 ﻿package com.jyotipriyo.brahmastra.services
 
+import android.app.AlarmManager
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 
 object ModeAutomationHelper {
     private const val PREFS_NAME = "brahmastra_prefs"
+    private const val EXPIRE_REQ_CODE = 4401
 
     fun applyMode(context: Context, modeName: String) {
         val profile = ModeRepository.getModeByName(context, modeName)
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
+        // Schedule or cancel Auto-Expire Timer
+        val expireAt = if (!profile.name.equals("Normal", ignoreCase = true) && profile.autoExpireMinutes > 0) {
+            System.currentTimeMillis() + profile.autoExpireMinutes * 60_000L
+        } else {
+            0L
+        }
+        scheduleAutoExpire(context, expireAt)
+
         val editor = prefs.edit()
             .putString("active_working_mode", profile.name)
+            .putLong("mode_expire_at", expireAt)
             .putBoolean("auto_reply_on", profile.enableAutoReply)
             .putBoolean("vip_bypass_on", profile.enableVipBypass)
             .putBoolean("phishing_guard_on", profile.enablePhishingGuard)
@@ -46,5 +58,24 @@ object ModeAutomationHelper {
             setPackage(context.packageName)
         }
         context.sendBroadcast(syncIntent)
+
+        BrahmastraTileService.requestTileUpdate(context)
+    }
+
+    private fun scheduleAutoExpire(context: Context, expireAtMs: Long) {
+        try {
+            val am = context.getSystemService(AlarmManager::class.java) ?: return
+            val intent = Intent(context, ModeExpireReceiver::class.java)
+            val pi = PendingIntent.getBroadcast(
+                context,
+                EXPIRE_REQ_CODE,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            am.cancel(pi)
+            if (expireAtMs > System.currentTimeMillis()) {
+                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, expireAtMs, pi)
+            }
+        } catch (_: Exception) {}
     }
 }

@@ -17,7 +17,8 @@ data class CustomModeProfile(
     val enableVipBypass: Boolean,
     val enablePhishingGuard: Boolean,
     val enableSmartOtp: Boolean,
-    val isLockedDefault: Boolean = false
+    val isLockedDefault: Boolean = false,
+    val autoExpireMinutes: Int = 0
 ) {
     fun colorInt(): Int = try {
         Color.parseColor(colorHex)
@@ -31,6 +32,7 @@ data class CustomModeProfile(
         if (enableAutoReply) parts.add("Reply")
         if (enableVipBypass) parts.add("VIP")
         if (!enableSmartOtp) parts.add("No OTP")
+        if (autoExpireMinutes > 0) parts.add("${autoExpireMinutes}m")
         return if (parts.isEmpty()) "All Standard" else parts.joinToString(" • ")
     }
 }
@@ -145,7 +147,8 @@ object ModeRepository {
                         enableVipBypass = o.optBoolean("enableVipBypass", false),
                         enablePhishingGuard = o.optBoolean("enablePhishingGuard", true),
                         enableSmartOtp = o.optBoolean("enableSmartOtp", true),
-                        isLockedDefault = o.optBoolean("isLockedDefault", false)
+                        isLockedDefault = o.optBoolean("isLockedDefault", false),
+                        autoExpireMinutes = o.optInt("autoExpireMinutes", 0)
                     )
                 )
             }
@@ -212,6 +215,7 @@ object ModeRepository {
                     put("enablePhishingGuard", m.enablePhishingGuard)
                     put("enableSmartOtp", m.enableSmartOtp)
                     put("isLockedDefault", m.isLockedDefault)
+                    put("autoExpireMinutes", m.autoExpireMinutes)
                 }
             )
         }
@@ -219,4 +223,5 @@ object ModeRepository {
             .edit().putString(KEY_MODES_JSON, arr.toString()).apply()
     }
 }
+
 

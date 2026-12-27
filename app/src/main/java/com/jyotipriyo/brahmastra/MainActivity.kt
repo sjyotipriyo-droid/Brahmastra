@@ -455,8 +455,11 @@ fun HomeTab(theme: AppThemePreset) {
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text("Working Modes", color = theme.textPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                        val expireAtMs = prefs.getLong("mode_expire_at", 0L)
+                        val minsLeft = ((expireAtMs - System.currentTimeMillis()) / 60_000L).toInt()
+                        val timerTag = if (!activeMode.equals("Normal", ignoreCase = true) && minsLeft > 0) " • Auto-off in ${minsLeft}m" else ""
                         Text(
-                            activeProfile?.let { "${it.name} • ${it.shortSummary()}" } ?: activeMode,
+                            (activeProfile?.let { "${it.name} • ${it.shortSummary()}" } ?: activeMode) + timerTag,
                             color = theme.textSecondary,
                             fontSize = 12.sp
                         )
@@ -724,6 +727,7 @@ fun CustomModeEditorOverlay(
     var enableVipBypass by remember { mutableStateOf(initial.enableVipBypass) }
     var enablePhishingGuard by remember { mutableStateOf(initial.enablePhishingGuard) }
     var enableSmartOtp by remember { mutableStateOf(initial.enableSmartOtp) }
+    var autoExpireMinutes by remember { mutableStateOf(initial.autoExpireMinutes) }
 
     var showColorWheel by remember { mutableStateOf(false) }
     var showMoreFaces by remember {
@@ -1163,6 +1167,33 @@ fun CustomModeEditorOverlay(
                                     unfocusedTextColor = theme.textPrimary
                                 )
                             )
+                        }
+                    }
+                }
+
+                if (!initial.isLockedDefault) {
+                    item {
+                        Text("Auto-Return to Normal (Timer)", color = theme.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                            listOf(0 to "Off", 30 to "30m", 45 to "45m", 60 to "1h", 120 to "2h").forEach { (mins, lbl) ->
+                                val sel = autoExpireMinutes == mins
+                                Surface(
+                                    modifier = Modifier.weight(1f).clickable { autoExpireMinutes = mins },
+                                    color = if (sel) selectedColor.copy(alpha = 0.2f) else theme.surface,
+                                    border = BorderStroke(1.dp, if (sel) selectedColor else Color.White.copy(alpha = 0.08f)),
+                                    shape = RoundedCornerShape(9.dp)
+                                ) {
+                                    Text(
+                                        lbl,
+                                        color = if (sel) selectedColor else theme.textPrimary,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal,
+                                        modifier = Modifier.padding(vertical = 8.dp),
+                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -1872,6 +1903,7 @@ fun ToolsTab(theme: AppThemePreset) {
         }
     }
 }
+
 
 
 
