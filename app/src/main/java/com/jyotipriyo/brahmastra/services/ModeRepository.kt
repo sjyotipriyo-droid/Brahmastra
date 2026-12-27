@@ -56,6 +56,15 @@ object ModeRepository {
         "WORK" to "[• •] Work"
     )
 
+    val extraFaceStyles = listOf(
+        "WINK" to "^ - Wink",
+        "COOL" to "■ ■ Shades",
+        "BOLT" to "⚡ Bolt",
+        "STAR" to "★ Star",
+        "SHIELD" to "◆ Shield",
+        "DEAD" to "× × Stealth"
+    )
+
     private fun defaultModes(): List<CustomModeProfile> = listOf(
         CustomModeProfile(
             id = "mode_normal",
@@ -210,3 +219,4 @@ object ModeRepository {
             .edit().putString(KEY_MODES_JSON, arr.toString()).apply()
     }
 }
+

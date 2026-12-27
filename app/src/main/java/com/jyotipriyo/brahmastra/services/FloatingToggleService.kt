@@ -1412,7 +1412,7 @@ class FloatingToggleService : Service() {
     }
 
     private class CyberFaceView(context: Context) : View(context) {
-        private var mode: String = "Normal"
+        private var mode: String = "NORMAL"
         private var accentColor: Int = Color.parseColor("#38BDF8")
 
         private val eyePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -1429,6 +1429,11 @@ class FloatingToggleService : Service() {
 
         private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.FILL
+        }
+
+        private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            textAlign = Paint.Align.CENTER
+            typeface = Typeface.DEFAULT_BOLD
         }
 
         fun updateState(newMode: String, newAccent: Int) {
@@ -1449,9 +1454,24 @@ class FloatingToggleService : Service() {
 
             eyePaint.color = accentColor
             eyePaint.strokeWidth = stroke
-            glowPaint.color = Color.argb(62, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor))
+            glowPaint.color = Color.argb(65, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor))
             glowPaint.strokeWidth = stroke * 2.1f
             dotPaint.color = accentColor
+
+            // User's own Custom Text / Kaomoji / Emoji Expression
+            if (mode.startsWith("CUSTOM:")) {
+                val label = mode.removePrefix("CUSTOM:").trim().take(4).ifEmpty { "★" }
+                textPaint.color = accentColor
+                textPaint.textSize = when (label.length) {
+                    1 -> w * 0.46f
+                    2 -> w * 0.35f
+                    3 -> w * 0.27f
+                    else -> w * 0.22f
+                }
+                val yPos = cy - (textPaint.descent() + textPaint.ascent()) / 2f
+                canvas.drawText(label, cx, yPos, textPaint)
+                return
+            }
 
             val leftX = cx - w * 0.17f
             val rightX = cx + w * 0.17f
@@ -1501,10 +1521,91 @@ class FloatingToggleService : Service() {
                     canvas.drawArc(rightArc, 20f, 140f, false, eyePaint)
                     canvas.drawCircle(cx + w * 0.22f, cy - h * 0.18f, stroke * 0.4f, dotPaint)
                 }
+                "WINK" -> {
+                    val leftArc = RectF(leftX - eyeW, cy - eyeW * 0.7f, leftX + eyeW, cy + eyeW * 1.1f)
+                    canvas.drawArc(leftArc, 200f, 140f, false, glowPaint)
+                    canvas.drawArc(leftArc, 200f, 140f, false, eyePaint)
+                    canvas.drawLine(rightX - eyeW, cy, rightX + eyeW, cy, glowPaint)
+                    canvas.drawLine(rightX - eyeW, cy, rightX + eyeW, cy, eyePaint)
+                    val smile = RectF(cx - w * 0.10f, cy + h * 0.04f, cx + w * 0.10f, cy + h * 0.20f)
+                    canvas.drawArc(smile, 20f, 140f, false, eyePaint)
+                }
+                "COOL" -> {
+                    val boxH = eyeW * 0.95f
+                    val leftRect = RectF(leftX - eyeW * 1.1f, cy - boxH * 0.6f, leftX + eyeW * 1.0f, cy + boxH * 0.6f)
+                    val rightRect = RectF(rightX - eyeW * 1.0f, cy - boxH * 0.6f, rightX + eyeW * 1.1f, cy + boxH * 0.6f)
+                    val cr = w * 0.06f
+                    canvas.drawRoundRect(leftRect, cr, cr, dotPaint)
+                    canvas.drawRoundRect(rightRect, cr, cr, dotPaint)
+                    canvas.drawLine(leftX + eyeW, cy - boxH * 0.15f, rightX - eyeW, cy - boxH * 0.15f, eyePaint)
+                }
+                "BOLT" -> {
+                    val bolt = Path().apply {
+                        moveTo(cx + w * 0.04f, cy - h * 0.24f)
+                        lineTo(cx - w * 0.13f, cy + h * 0.02f)
+                        lineTo(cx + w * 0.01f, cy + h * 0.02f)
+                        lineTo(cx - w * 0.05f, cy + h * 0.24f)
+                        lineTo(cx + w * 0.13f, cy - h * 0.02f)
+                        lineTo(cx - w * 0.01f, cy - h * 0.02f)
+                        close()
+                    }
+                    canvas.drawPath(bolt, glowPaint)
+                    canvas.drawPath(bolt, eyePaint)
+                }
+                "STAR" -> {
+                    val rOuter = w * 0.24f
+                    val rInner = w * 0.10f
+                    val star = Path()
+                    for (i in 0 until 10) {
+                        val r = if (i % 2 == 0) rOuter else rInner
+                        val angle = Math.toRadians((i * 36 - 90).toDouble())
+                        val x = cx + (kotlin.math.cos(angle) * r).toFloat()
+                        val y = cy + (kotlin.math.sin(angle) * r).toFloat()
+                        if (i == 0) star.moveTo(x, y) else star.lineTo(x, y)
+                    }
+                    star.close()
+                    canvas.drawPath(star, glowPaint)
+                    canvas.drawPath(star, eyePaint)
+                }
+                "SHIELD" -> {
+                    val sh = Path().apply {
+                        moveTo(cx, cy - h * 0.23f)
+                        lineTo(cx + w * 0.20f, cy - h * 0.13f)
+                        lineTo(cx + w * 0.17f, cy + h * 0.08f)
+                        lineTo(cx, cy + h * 0.23f)
+                        lineTo(cx - w * 0.17f, cy + h * 0.08f)
+                        lineTo(cx - w * 0.20f, cy - h * 0.13f)
+                        close()
+                    }
+                    canvas.drawPath(sh, glowPaint)
+                    canvas.drawPath(sh, eyePaint)
+                }
+                "DEAD" -> {
+                    val d = eyeW * 0.78f
+                    val p = Path().apply {
+                        moveTo(leftX - d, cy - d); lineTo(leftX + d, cy + d)
+                        moveTo(leftX + d, cy - d); lineTo(leftX - d, cy + d)
+                        moveTo(rightX - d, cy - d); lineTo(rightX + d, cy + d)
+                        moveTo(rightX + d, cy - d); lineTo(rightX - d, cy + d)
+                    }
+                    canvas.drawPath(p, glowPaint)
+                    canvas.drawPath(p, eyePaint)
+                }
+                else -> {
+                    // WORK visor [• •]
+                    val boxH = eyeW * 1.05f
+                    val leftRect = RectF(leftX - eyeW, cy - boxH * 0.65f, leftX + eyeW, cy + boxH * 0.65f)
+                    val rightRect = RectF(rightX - eyeW, cy - boxH * 0.65f, rightX + eyeW, cy + boxH * 0.65f)
+                    val cr = w * 0.05f
+                    canvas.drawRoundRect(leftRect, cr, cr, glowPaint)
+                    canvas.drawRoundRect(rightRect, cr, cr, glowPaint)
+                    canvas.drawRoundRect(leftRect, cr, cr, eyePaint)
+                    canvas.drawRoundRect(rightRect, cr, cr, eyePaint)
+                    canvas.drawLine(leftX + eyeW, cy, rightX - eyeW, cy, eyePaint)
+                    canvas.drawCircle(leftX, cy, stroke * 0.45f, dotPaint)
+                    canvas.drawCircle(rightX, cy, stroke * 0.45f, dotPaint)
+                }
             }
         }
     }
 }
-
-
-

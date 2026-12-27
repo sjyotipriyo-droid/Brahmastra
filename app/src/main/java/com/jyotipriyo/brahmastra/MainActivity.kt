@@ -34,6 +34,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
@@ -722,9 +725,46 @@ fun CustomModeEditorOverlay(
     var enablePhishingGuard by remember { mutableStateOf(initial.enablePhishingGuard) }
     var enableSmartOtp by remember { mutableStateOf(initial.enableSmartOtp) }
 
+    var showColorWheel by remember { mutableStateOf(false) }
+    var showMoreFaces by remember {
+        mutableStateOf(
+            initial.faceStyle.startsWith("CUSTOM:") ||
+                com.jyotipriyo.brahmastra.services.ModeRepository.extraFaceStyles.any { it.first == initial.faceStyle }
+        )
+    }
+    var customFaceInput by remember {
+        mutableStateOf(if (initial.faceStyle.startsWith("CUSTOM:")) initial.faceStyle.removePrefix("CUSTOM:") else "")
+    }
+
+    val initialHsv = remember(initial.colorHex) {
+        val hsv = FloatArray(3)
+        val c = try { android.graphics.Color.parseColor(initial.colorHex) } catch (_: Exception) { android.graphics.Color.parseColor("#38BDF8") }
+        android.graphics.Color.colorToHSV(c, hsv)
+        hsv
+    }
+    var wheelHue by remember { mutableStateOf(initialHsv[0]) }
+    var wheelSat by remember { mutableStateOf(initialHsv[1].coerceAtLeast(0.15f)) }
+    var wheelVal by remember { mutableStateOf(initialHsv[2].coerceAtLeast(0.45f)) }
+
     val selectedColor = Color(
         try { android.graphics.Color.parseColor(colorHex) } catch (_: Exception) { android.graphics.Color.parseColor("#38BDF8") }
     )
+
+    fun facePreviewGlyph(style: String): String = when {
+        style.startsWith("CUSTOM:") -> style.removePrefix("CUSTOM:").trim().take(4).ifEmpty { "★" }
+        style == "NORMAL" -> "^ ^"
+        style == "STUDY" -> "— —"
+        style == "GAMING" -> "\\ /"
+        style == "SLEEP" -> "u u"
+        style == "WORK" -> "[• •]"
+        style == "WINK" -> "^ -"
+        style == "COOL" -> "■ ■"
+        style == "BOLT" -> "⚡"
+        style == "STAR" -> "★"
+        style == "SHIELD" -> "◆"
+        style == "DEAD" -> "× ×"
+        else -> "[• •]"
+    }
 
     @Composable
     fun ModeToggleRow(title: String, subtitle: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
@@ -755,21 +795,39 @@ fun CustomModeEditorOverlay(
                 .imePadding()
                 .padding(horizontal = 16.dp, vertical = 12.dp)
         ) {
+            // Header with Live Floating Orb Preview
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                Box(
+                    modifier = Modifier
+                        .size(46.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFF0B0F17))
+                        .border(2.dp, selectedColor, CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        facePreviewGlyph(faceStyle),
+                        color = selectedColor,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp,
+                        maxLines = 1
+                    )
+                }
+                Spacer(modifier = Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         if (isNew) "Create Custom Mode" else "Edit Mode Controls",
                         color = theme.textPrimary,
-                        fontSize = 18.sp,
+                        fontSize = 17.sp,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        "Choose exactly what turns ON or OFF in this mode",
+                        "Live Orb Preview • $colorHex",
                         color = theme.textSecondary,
-                        fontSize = 12.sp
+                        fontSize = 11.5.sp
                     )
                 }
                 IconButton(onClick = onDismiss) {
@@ -802,10 +860,14 @@ fun CustomModeEditorOverlay(
                     )
                 }
 
+                // Accent Color Presets + Interactive Custom Color Wheel Button
                 item {
                     Text("Accent Color", color = theme.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                     Spacer(modifier = Modifier.height(6.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(9.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         com.jyotipriyo.brahmastra.services.ModeRepository.colorPalette.forEach { (hex, _) ->
                             val c = Color(android.graphics.Color.parseColor(hex))
                             val isSel = hex.equals(colorHex, ignoreCase = true)
@@ -819,7 +881,14 @@ fun CustomModeEditorOverlay(
                                         color = if (isSel) Color.White else Color.Transparent,
                                         shape = CircleShape
                                     )
-                                    .clickable { colorHex = hex },
+                                    .clickable {
+                                        colorHex = hex
+                                        val hsv = FloatArray(3)
+                                        android.graphics.Color.colorToHSV(android.graphics.Color.parseColor(hex), hsv)
+                                        wheelHue = hsv[0]
+                                        wheelSat = hsv[1]
+                                        wheelVal = hsv[2]
+                                    },
                                 contentAlignment = Alignment.Center
                             ) {
                                 if (isSel) {
@@ -827,19 +896,200 @@ fun CustomModeEditorOverlay(
                                 }
                             }
                         }
+
+                        // Rainbow Custom Color Wheel Toggle (+)
+                        val isCustomColor = com.jyotipriyo.brahmastra.services.ModeRepository.colorPalette.none {
+                            it.first.equals(colorHex, ignoreCase = true)
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    androidx.compose.ui.graphics.Brush.sweepGradient(
+                                        listOf(
+                                            Color(0xFFFF3B30),
+                                            Color(0xFFFFCC00),
+                                            Color(0xFF34C759),
+                                            Color(0xFF00C7BE),
+                                            Color(0xFF007AFF),
+                                            Color(0xFFAF52DE),
+                                            Color(0xFFFF3B30)
+                                        )
+                                    )
+                                )
+                                .border(
+                                    width = if (showColorWheel || isCustomColor) 3.dp else 1.dp,
+                                    color = if (showColorWheel || isCustomColor) Color.White else Color.White.copy(alpha = 0.25f),
+                                    shape = CircleShape
+                                )
+                                .clickable { showColorWheel = !showColorWheel },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(20.dp)
+                                    .clip(CircleShape)
+                                    .background(if (isCustomColor) selectedColor else Color(0xCC0B0F17)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    Icons.Default.Add,
+                                    contentDescription = "Custom Color Wheel",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    AnimatedVisibility(visible = showColorWheel) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 10.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(theme.surface)
+                                .border(1.dp, selectedColor.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
+                                .padding(12.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                "Drag on the wheel to craft your custom color",
+                                color = theme.textSecondary,
+                                fontSize = 11.5.sp
+                            )
+                            Spacer(modifier = Modifier.height(10.dp))
+
+                            fun updateFromOffset(offset: androidx.compose.ui.geometry.Offset, sizePx: Float) {
+                                val r = sizePx / 2f
+                                if (r <= 0f) return
+                                val dx = offset.x - r
+                                val dy = offset.y - r
+                                var deg = Math.toDegrees(kotlin.math.atan2(dy.toDouble(), dx.toDouble())).toFloat()
+                                if (deg < 0f) deg += 360f
+                                val sat = (kotlin.math.hypot(dx.toDouble(), dy.toDouble()).toFloat() / r).coerceIn(0f, 1f)
+                                wheelHue = deg
+                                wheelSat = sat
+                                val cInt = android.graphics.Color.HSVToColor(floatArrayOf(wheelHue, wheelSat, wheelVal))
+                                colorHex = String.format("#%06X", 0xFFFFFF and cInt)
+                            }
+
+                            androidx.compose.foundation.Canvas(
+                                modifier = Modifier
+                                    .size(164.dp)
+                                    .clip(CircleShape)
+                                    .pointerInput(Unit) {
+                                        detectTapGestures { offset ->
+                                            updateFromOffset(offset, size.width.toFloat())
+                                        }
+                                    }
+                                    .pointerInput(Unit) {
+                                        detectDragGestures { change, _ ->
+                                            change.consume()
+                                            updateFromOffset(change.position, size.width.toFloat())
+                                        }
+                                    }
+                            ) {
+                                val r = size.minDimension / 2f
+                                val center = androidx.compose.ui.geometry.Offset(r, r)
+
+                                // Full HSV Hue Spectrum
+                                drawCircle(
+                                    brush = androidx.compose.ui.graphics.Brush.sweepGradient(
+                                        colors = listOf(
+                                            Color.Red,
+                                            Color.Yellow,
+                                            Color.Green,
+                                            Color.Cyan,
+                                            Color.Blue,
+                                            Color.Magenta,
+                                            Color.Red
+                                        ),
+                                        center = center
+                                    ),
+                                    radius = r,
+                                    center = center
+                                )
+                                // Radial Saturation (white center -> vivid rim)
+                                drawCircle(
+                                    brush = androidx.compose.ui.graphics.Brush.radialGradient(
+                                        colors = listOf(Color.White, Color.Transparent),
+                                        center = center,
+                                        radius = r
+                                    ),
+                                    radius = r,
+                                    center = center
+                                )
+                                // Brightness dimming overlay
+                                if (wheelVal < 1f) {
+                                    drawCircle(
+                                        color = Color.Black.copy(alpha = (1f - wheelVal).coerceIn(0f, 0.85f)),
+                                        radius = r,
+                                        center = center
+                                    )
+                                }
+
+                                // Selector knob
+                                val rad = Math.toRadians(wheelHue.toDouble())
+                                val kx = center.x + (kotlin.math.cos(rad) * wheelSat * r).toFloat()
+                                val ky = center.y + (kotlin.math.sin(rad) * wheelSat * r).toFloat()
+                                val knobCenter = androidx.compose.ui.geometry.Offset(kx, ky)
+                                drawCircle(color = Color.White, radius = 11.dp.toPx(), center = knobCenter)
+                                drawCircle(color = selectedColor, radius = 8.dp.toPx(), center = knobCenter)
+                            }
+
+                            Spacer(modifier = Modifier.height(8.dp))
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("Brightness", color = theme.textSecondary, fontSize = 11.sp)
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Slider(
+                                    value = wheelVal,
+                                    onValueChange = { v ->
+                                        wheelVal = v
+                                        val cInt = android.graphics.Color.HSVToColor(floatArrayOf(wheelHue, wheelSat, wheelVal))
+                                        colorHex = String.format("#%06X", 0xFFFFFF and cInt)
+                                    },
+                                    valueRange = 0.25f..1.0f,
+                                    modifier = Modifier.weight(1f),
+                                    colors = SliderDefaults.colors(
+                                        thumbColor = selectedColor,
+                                        activeTrackColor = selectedColor
+                                    )
+                                )
+                            }
+                        }
                     }
                 }
 
+                // Floating Orb Expressions + (+ More / Custom) Picker
                 item {
                     Text("Floating Orb Expression", color = theme.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                     Spacer(modifier = Modifier.height(6.dp))
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        com.jyotipriyo.brahmastra.services.ModeRepository.faceStyles.chunked(3).forEach { row ->
+                        val mainItems = com.jyotipriyo.brahmastra.services.ModeRepository.faceStyles + ("MORE_CUSTOM" to "+ Custom")
+                        mainItems.chunked(3).forEach { row ->
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                                 row.forEach { (key, label) ->
-                                    val sel = faceStyle == key
+                                    val isMoreBtn = key == "MORE_CUSTOM"
+                                    val sel = if (isMoreBtn) {
+                                        showMoreFaces || faceStyle.startsWith("CUSTOM:") ||
+                                            com.jyotipriyo.brahmastra.services.ModeRepository.extraFaceStyles.any { it.first == faceStyle }
+                                    } else {
+                                        faceStyle == key
+                                    }
                                     Surface(
-                                        modifier = Modifier.weight(1f).clickable { faceStyle = key },
+                                        modifier = Modifier.weight(1f).clickable {
+                                            if (isMoreBtn) {
+                                                showMoreFaces = !showMoreFaces
+                                            } else {
+                                                faceStyle = key
+                                            }
+                                        },
                                         color = if (sel) selectedColor.copy(alpha = 0.18f) else theme.surface,
                                         border = BorderStroke(1.dp, if (sel) selectedColor else Color.White.copy(alpha = 0.08f)),
                                         shape = RoundedCornerShape(10.dp)
@@ -855,6 +1105,64 @@ fun CustomModeEditorOverlay(
                                     }
                                 }
                             }
+                        }
+                    }
+
+                    AnimatedVisibility(visible = showMoreFaces) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 8.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(theme.surface)
+                                .border(1.dp, selectedColor.copy(alpha = 0.3f), RoundedCornerShape(14.dp))
+                                .padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text("More Cyber Expressions", color = theme.textSecondary, fontSize = 11.5.sp)
+                            com.jyotipriyo.brahmastra.services.ModeRepository.extraFaceStyles.chunked(3).forEach { row ->
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                                    row.forEach { (key, label) ->
+                                        val sel = faceStyle == key
+                                        Surface(
+                                            modifier = Modifier.weight(1f).clickable { faceStyle = key },
+                                            color = if (sel) selectedColor.copy(alpha = 0.22f) else theme.bg,
+                                            border = BorderStroke(1.dp, if (sel) selectedColor else Color.White.copy(alpha = 0.08f)),
+                                            shape = RoundedCornerShape(9.dp)
+                                        ) {
+                                            Text(
+                                                label,
+                                                color = if (sel) selectedColor else theme.textPrimary,
+                                                fontSize = 11.sp,
+                                                fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal,
+                                                modifier = Modifier.padding(vertical = 7.dp, horizontal = 6.dp),
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            OutlinedTextField(
+                                value = customFaceInput,
+                                onValueChange = { raw ->
+                                    val trimmed = raw.take(4)
+                                    customFaceInput = trimmed
+                                    if (trimmed.isNotBlank()) {
+                                        faceStyle = "CUSTOM:$trimmed"
+                                    }
+                                },
+                                label = { Text("Or Type Your Own (max 4 chars: >_<, o_O, ⚡)") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(10.dp),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = selectedColor,
+                                    unfocusedBorderColor = Color.White.copy(alpha = 0.14f),
+                                    focusedTextColor = theme.textPrimary,
+                                    unfocusedTextColor = theme.textPrimary
+                                )
+                            )
                         }
                     }
                 }
@@ -1564,6 +1872,10 @@ fun ToolsTab(theme: AppThemePreset) {
         }
     }
 }
+
+
+
+
 
 
 
