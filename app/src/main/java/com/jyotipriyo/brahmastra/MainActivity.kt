@@ -1489,6 +1489,17 @@ fun ShieldTab(theme: AppThemePreset) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("brahmastra_prefs", Context.MODE_PRIVATE) }
 
+    // Active Shield Service states (Real-time synced)
+    var travelGuardOn by remember { mutableStateOf(com.jyotipriyo.brahmastra.services.SecurityShieldService.isTravelGuardRunning) }
+    var travelState by remember { mutableStateOf(com.jyotipriyo.brahmastra.services.SecurityShieldService.travelGuardState) }
+    var trackedDevice by remember { mutableStateOf(com.jyotipriyo.brahmastra.services.SecurityShieldService.lastDeviceName) }
+    var bleDetectorOn by remember { mutableStateOf(com.jyotipriyo.brahmastra.services.SecurityShieldService.isBleDetectorRunning) }
+    var bleSummary by remember { mutableStateOf(com.jyotipriyo.brahmastra.services.SecurityShieldService.lastBleAlertSummary) }
+
+    // Anti-AI Spyware Audit state
+    var auditReport by remember { mutableStateOf<com.jyotipriyo.brahmastra.services.SecurityAuditReport?>(null) }
+
+    // Existing Phishing Guard & VIP Bypass states
     var phishingGuard by remember { mutableStateOf(prefs.getBoolean("phishing_guard_on", true)) }
     var phishingApps by remember {
         mutableStateOf(
@@ -1503,6 +1514,57 @@ fun ShieldTab(theme: AppThemePreset) {
     var showMultiPicker by remember { mutableStateOf(false) }
 
     val availableShieldApps = listOf("WhatsApp", "SMS", "Telegram", "Instagram", "Gmail", "Messenger")
+
+    DisposableEffect(context) {
+        val receiver = object : android.content.BroadcastReceiver() {
+            override fun onReceive(ctx: Context?, intent: Intent?) {
+                travelGuardOn = com.jyotipriyo.brahmastra.services.SecurityShieldService.isTravelGuardRunning
+                travelState = com.jyotipriyo.brahmastra.services.SecurityShieldService.travelGuardState
+                trackedDevice = com.jyotipriyo.brahmastra.services.SecurityShieldService.lastDeviceName
+                bleDetectorOn = com.jyotipriyo.brahmastra.services.SecurityShieldService.isBleDetectorRunning
+                bleSummary = com.jyotipriyo.brahmastra.services.SecurityShieldService.lastBleAlertSummary
+            }
+        }
+        val filter = android.content.IntentFilter(com.jyotipriyo.brahmastra.services.SecurityShieldService.ACTION_SHIELD_SYNC)
+        ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        onDispose {
+            try { context.unregisterReceiver(receiver) } catch (_: Exception) {}
+        }
+    }
+
+    fun sendShieldAction(action: String) {
+        val svcIntent = Intent(context, com.jyotipriyo.brahmastra.services.SecurityShieldService::class.java).apply {
+            this.action = action
+        }
+        ContextCompat.startForegroundService(context, svcIntent)
+    }
+
+    var pendingBtAction by remember { mutableStateOf<String?>(null) }
+    val btPermLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) { results ->
+        val allGranted = results.values.all { it }
+        if (allGranted) {
+            pendingBtAction?.let { sendShieldAction(it) }
+        } else {
+            Toast.makeText(context, "Bluetooth permission required for Shield protection", Toast.LENGTH_SHORT).show()
+        }
+        pendingBtAction = null
+    }
+
+    fun requestBtAndRun(perms: Array<String>, action: String) {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+            val missing = perms.filter {
+                ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED
+            }
+            if (missing.isNotEmpty()) {
+                pendingBtAction = action
+                btPermLauncher.launch(missing.toTypedArray())
+                return
+            }
+        }
+        sendShieldAction(action)
+    }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -1519,7 +1581,213 @@ fun ShieldTab(theme: AppThemePreset) {
             modifier = Modifier.fillMaxSize().padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Offline Phishing Link Guard with App Selector
+            // Live Alarm / 5s Grace Window Emergency Cancel Banner
+            if (travelState == "GRACE" || travelState == "ALARM") {
+                item {
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = Color(0xFF7F1D1D)),
+                        border = BorderStroke(1.5.dp, Color(0xFFF87171)),
+                        shape = RoundedCornerShape(16.dp)
+                    ) {
+                        Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+                            Text(
+                                if (travelState == "ALARM") "🚨 ANTI-THEFT SIREN ACTIVE" else "⚠️ 5-SECOND GRACE WINDOW",
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 15.sp
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                "$trackedDevice disconnected! Tap below immediately if you are safe.",
+                                color = Color(0xFFFECACA),
+                                fontSize = 12.sp
+                            )
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Button(
+                                onClick = { sendShieldAction(com.jyotipriyo.brahmastra.services.SecurityShieldService.ACTION_CANCEL_ALARM) },
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color(0xFF7F1D1D)),
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Text(
+                                    if (travelState == "ALARM") "STOP SIREN" else "CANCEL ALARM (I'M SAFE)",
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 1. Bluetooth Disconnect Travel Guard (5s Grace Window)
+            item {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = theme.surface),
+                    border = BorderStroke(1.dp, if (travelGuardOn) theme.accent.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.06f)),
+                    shape = RoundedCornerShape(16.dp)
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Bluetooth Travel Guard", color = theme.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                                Text("5s Grace Window + Siren if earbuds/watch disconnect", color = theme.textSecondary, fontSize = 12.sp)
+                            }
+                            Switch(
+                                checked = travelGuardOn,
+                                onCheckedChange = { turnOn ->
+                                    if (turnOn) {
+                                        requestBtAndRun(
+                                            arrayOf(Manifest.permission.BLUETOOTH_CONNECT),
+                                            com.jyotipriyo.brahmastra.services.SecurityShieldService.ACTION_START_TRAVEL_GUARD
+                                        )
+                                    } else {
+                                        sendShieldAction(com.jyotipriyo.brahmastra.services.SecurityShieldService.ACTION_STOP_TRAVEL_GUARD)
+                                    }
+                                },
+                                colors = SwitchDefaults.colors(checkedThumbColor = theme.bg, checkedTrackColor = theme.accent)
+                            )
+                        }
+                        if (travelGuardOn) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                "Status: $travelState • Last device: $trackedDevice",
+                                color = theme.accent,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 2. Flipper Zero / BLE Spam Detector
+            item {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = theme.surface),
+                    border = BorderStroke(1.dp, if (bleDetectorOn) theme.accent.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.06f)),
+                    shape = RoundedCornerShape(16.dp)
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Flipper Zero / BLE Spam Guard", color = theme.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                                Text("Detects nearby AirPods/Fast Pair BLE flood attacks", color = theme.textSecondary, fontSize = 12.sp)
+                            }
+                            Switch(
+                                checked = bleDetectorOn,
+                                onCheckedChange = { turnOn ->
+                                    if (turnOn) {
+                                        requestBtAndRun(
+                                            arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT),
+                                            com.jyotipriyo.brahmastra.services.SecurityShieldService.ACTION_START_BLE_DETECTOR
+                                        )
+                                    } else {
+                                        sendShieldAction(com.jyotipriyo.brahmastra.services.SecurityShieldService.ACTION_STOP_BLE_DETECTOR)
+                                    }
+                                },
+                                colors = SwitchDefaults.colors(checkedThumbColor = theme.bg, checkedTrackColor = theme.accent)
+                            )
+                        }
+                        if (bleDetectorOn) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                bleSummary,
+                                color = if (bleSummary.startsWith("ALERT")) Color(0xFFF87171) else theme.accent,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 3. Anti-AI Behavioral Spyware & Device Hardening Auditor
+            item {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = theme.surface),
+                    border = BorderStroke(1.dp, theme.accent.copy(alpha = 0.3f)),
+                    shape = RoundedCornerShape(16.dp)
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Anti-AI Spyware Auditor", color = theme.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                                Text("Scans Accessibility RATs, Device Admins & USB vector", color = theme.textSecondary, fontSize = 12.sp)
+                            }
+                            auditReport?.let { rep ->
+                                Surface(
+                                    color = if (rep.score >= 85) Color(0xFF22C55E).copy(alpha = 0.18f) else Color(0xFFEAB308).copy(alpha = 0.18f),
+                                    shape = RoundedCornerShape(8.dp)
+                                ) {
+                                    Text(
+                                        "${rep.score}/100",
+                                        color = if (rep.score >= 85) Color(0xFF22C55E) else Color(0xFFEAB308),
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 12.sp,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Button(
+                            onClick = {
+                                auditReport = com.jyotipriyo.brahmastra.services.SecurityAuditHelper.runAudit(context)
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = ButtonDefaults.buttonColors(containerColor = theme.accent, contentColor = theme.bg),
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Text(if (auditReport == null) "Run Offline Security Audit" else "Re-Scan Device", fontWeight = FontWeight.Bold)
+                        }
+
+                        auditReport?.let { rep ->
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                rep.items.forEach { check ->
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(theme.bg)
+                                            .border(
+                                                1.dp,
+                                                if (check.isSafe) Color(0xFF22C55E).copy(alpha = 0.3f) else Color(0xFFF87171).copy(alpha = 0.45f),
+                                                RoundedCornerShape(10.dp)
+                                            )
+                                            .padding(10.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                (if (check.isSafe) "✓ " else "⚠ ") + check.title,
+                                                color = if (check.isSafe) Color(0xFF22C55E) else Color(0xFFF87171),
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 12.5.sp
+                                            )
+                                            Text(check.detail, color = theme.textSecondary, fontSize = 11.sp)
+                                        }
+                                        if (check.actionSettings != null) {
+                                            TextButton(onClick = {
+                                                try {
+                                                    context.startActivity(Intent(check.actionSettings))
+                                                } catch (_: Exception) {
+                                                    context.startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS))
+                                                }
+                                            }) {
+                                                Text("Fix", color = theme.accent, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 4. Offline Phishing Link Guard with App Selector
             item {
                 Card(colors = CardDefaults.cardColors(containerColor = theme.surface), shape = RoundedCornerShape(16.dp)) {
                     Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
@@ -1560,7 +1828,7 @@ fun ShieldTab(theme: AppThemePreset) {
                 }
             }
 
-            // Smart VIP Vibrate Bypass
+            // 5. Smart VIP Vibrate Bypass
             item {
                 Card(colors = CardDefaults.cardColors(containerColor = theme.surface), shape = RoundedCornerShape(16.dp)) {
                     Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
@@ -1660,7 +1928,6 @@ fun ShieldTab(theme: AppThemePreset) {
         }
     }
 }
-
 @Composable
 fun WhatsAppStyleContactPickerDialog(
     theme: AppThemePreset,
@@ -1909,6 +2176,7 @@ fun ToolsTab(theme: AppThemePreset) {
         }
     }
 }
+
 
 
 
