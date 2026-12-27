@@ -137,7 +137,7 @@ class BrahmastraNotificationService : NotificationListenerService() {
                 setOf("WhatsApp", "SMS", "Telegram")
             ) ?: setOf("WhatsApp", "SMS", "Telegram")
 
-            val combinedCheckText = "$text $fallbackText"
+            val combinedCheckText = "$text $fallbackText".take(500)
             if (matchesSelectedApp(sbn.packageName, phishingApps) && isSuspiciousPhishing(combinedCheckText)) {
                 val pKey = "${sbn.packageName}|${title.lowercase()}|${text.take(40)}"
                 val now = System.currentTimeMillis()
@@ -473,4 +473,5 @@ class BrahmastraNotificationService : NotificationListenerService() {
         scope.cancel()
     }
 }
+
 

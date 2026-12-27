@@ -65,6 +65,12 @@ data class PhoneContactItem(
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Security Hardening: Block silent screen-recorders & tapjacking overlays
+        window.setFlags(
+            android.view.WindowManager.LayoutParams.FLAG_SECURE,
+            android.view.WindowManager.LayoutParams.FLAG_SECURE
+        )
+        window.decorView.filterTouchesWhenObscured = true
         setContent {
             BrahmastraRootApp()
         }
@@ -1903,6 +1909,7 @@ fun ToolsTab(theme: AppThemePreset) {
         }
     }
 }
+
 
 
 

@@ -13,7 +13,8 @@ import java.util.Locale
 data class VaultItem(
     val value: String,
     val source: String,
-    val time: String
+    val time: String,
+    val timestamp: Long = System.currentTimeMillis()
 )
 
 object OtpVaultHelper {
@@ -22,6 +23,7 @@ object OtpVaultHelper {
     private const val KEY_CLIPS = "vault_clips_json"
     private const val MAX_OTPS = 8
     private const val MAX_CLIPS = 10
+    private const val OTP_TTL_MS = 10 * 60 * 1000L
 
     private val otpKeywordRegex = Regex(
         "(?i)\\b(otp|one[- ]?time|verification|verify|passcode|auth|login|security|pin|code)\\b"
@@ -67,7 +69,15 @@ object OtpVaultHelper {
         saveItem(context, KEY_CLIPS, clean.take(160), "Copied", MAX_CLIPS)
     }
 
-    fun getOtps(context: Context): List<VaultItem> = loadItems(context, KEY_OTPS)
+    fun getOtps(context: Context): List<VaultItem> {
+        val now = System.currentTimeMillis()
+        val all = loadItems(context, KEY_OTPS)
+        val fresh = all.filter { it.timestamp == 0L || (now - it.timestamp) <= OTP_TTL_MS }
+        if (fresh.size != all.size) {
+            persistItems(context, KEY_OTPS, fresh)
+        }
+        return fresh
+    }
 
     fun getClips(context: Context): List<VaultItem> = loadItems(context, KEY_CLIPS)
 
@@ -92,7 +102,7 @@ object OtpVaultHelper {
                 JSONObject().apply {
                     put("v", item.value)
                     put("s", item.source)
-                    put("t", item.time)
+                    put("t", item.time); put("ts", item.timestamp)
                 }
             )
         }
@@ -108,7 +118,23 @@ object OtpVaultHelper {
                 JSONObject().apply {
                     put("v", item.value)
                     put("s", item.source)
+                    put("t", item.time); put("ts", item.timestamp)
+                }
+            )
+        }
+        prefs.edit().putString(key, arr.toString()).apply()
+    }
+
+    private fun persistItems(context: Context, key: String, items: List<VaultItem>) {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val arr = JSONArray()
+        items.forEach { item ->
+            arr.put(
+                JSONObject().apply {
+                    put("v", item.value)
+                    put("s", item.source)
                     put("t", item.time)
+                    put("ts", item.timestamp)
                 }
             )
         }
@@ -127,7 +153,7 @@ object OtpVaultHelper {
                     VaultItem(
                         value = obj.optString("v", ""),
                         source = obj.optString("s", ""),
-                        time = obj.optString("t", "")
+                        time = obj.optString("t", ""), timestamp = obj.optLong("ts", 0L)
                     )
                 )
             }
@@ -135,4 +161,5 @@ object OtpVaultHelper {
         return result.filter { it.value.isNotEmpty() }
     }
 }
+
 
