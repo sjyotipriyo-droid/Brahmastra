@@ -1496,6 +1496,10 @@ fun ShieldTab(theme: AppThemePreset) {
     var bleDetectorOn by remember { mutableStateOf(com.jyotipriyo.brahmastra.services.SecurityShieldService.isBleDetectorRunning) }
     var bleSummary by remember { mutableStateOf(com.jyotipriyo.brahmastra.services.SecurityShieldService.lastBleAlertSummary) }
 
+    // Real-Time Malware & RAT Defender state
+    var realtimeInstallGuard by remember { mutableStateOf(prefs.getBoolean("realtime_install_guard_on", true)) }
+    var malwareScanResult by remember { mutableStateOf<com.jyotipriyo.brahmastra.services.MalwareScanResult?>(null) }
+
     // Anti-AI Spyware Audit state
     var auditReport by remember { mutableStateOf<com.jyotipriyo.brahmastra.services.SecurityAuditReport?>(null) }
 
@@ -1613,6 +1617,149 @@ fun ShieldTab(theme: AppThemePreset) {
                                     if (travelState == "ALARM") "STOP SIREN" else "CANCEL ALARM (I'M SAFE)",
                                     fontWeight = FontWeight.Bold
                                 )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 0. Real-Time Malware & RAT Defender (Windows Defender-style Install Shield + Deep Scanner)
+            item {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = theme.surface),
+                    border = BorderStroke(1.dp, if (realtimeInstallGuard) theme.accent.copy(alpha = 0.5f) else Color.White.copy(alpha = 0.08f)),
+                    shape = RoundedCornerShape(16.dp)
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Real-Time RAT & Malware Defender", color = theme.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                                Text("Instantly scans new APKs (KillerRAT/Droppers) & hidden apps", color = theme.textSecondary, fontSize = 12.sp)
+                            }
+                            Switch(
+                                checked = realtimeInstallGuard,
+                                onCheckedChange = {
+                                    realtimeInstallGuard = it
+                                    prefs.edit().putBoolean("realtime_install_guard_on", it).apply()
+                                },
+                                colors = SwitchDefaults.colors(checkedThumbColor = theme.bg, checkedTrackColor = theme.accent)
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Button(
+                            onClick = {
+                                malwareScanResult = com.jyotipriyo.brahmastra.services.MalwareScannerEngine.scanAllInstalledApps(context)
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = ButtonDefaults.buttonColors(containerColor = theme.accent, contentColor = theme.bg),
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Text(
+                                if (malwareScanResult == null) "Deep Scan Installed & Hidden Apps" else "Re-Scan All Apps",
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+
+                        malwareScanResult?.let { res ->
+                            Spacer(modifier = Modifier.height(10.dp))
+                            if (res.threats.isEmpty()) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(theme.bg)
+                                        .border(1.dp, Color(0xFF22C55E).copy(alpha = 0.35f), RoundedCornerShape(10.dp))
+                                        .padding(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        "✓ Clean — Scanned ${res.totalAppsScanned} user apps. Zero RATs or hidden droppers found.",
+                                        color = Color(0xFF22C55E),
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                            } else {
+                                Text(
+                                    "⚠ ${res.threats.size} Suspicious App(s) Found (Scanned ${res.totalAppsScanned} apps):",
+                                    color = Color(0xFFF87171),
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 12.sp
+                                )
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    res.threats.forEach { threat ->
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .background(theme.bg)
+                                                .border(1.dp, Color(0xFFF87171).copy(alpha = 0.5f), RoundedCornerShape(12.dp))
+                                                .padding(12.dp)
+                                        ) {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text(threat.appName, color = theme.textPrimary, fontWeight = FontWeight.Bold, fontSize = 13.5.sp)
+                                                    Text(threat.packageName, color = theme.textSecondary, fontSize = 10.5.sp)
+                                                }
+                                                Surface(
+                                                    color = Color(0xFFDC2626).copy(alpha = 0.2f),
+                                                    shape = RoundedCornerShape(6.dp)
+                                                ) {
+                                                    Text(
+                                                        "Risk ${threat.riskScore}/100",
+                                                        color = Color(0xFFF87171),
+                                                        fontWeight = FontWeight.Bold,
+                                                        fontSize = 11.sp,
+                                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                                                    )
+                                                }
+                                            }
+                                            Spacer(modifier = Modifier.height(4.dp))
+                                            Text(
+                                                "Type: ${threat.threatCategory} • Via: ${threat.installSource}",
+                                                color = Color(0xFFFBBF24),
+                                                fontSize = 11.5.sp,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                            Spacer(modifier = Modifier.height(4.dp))
+                                            threat.behaviors.forEach { b ->
+                                                Text("• $b", color = theme.textSecondary, fontSize = 11.sp)
+                                            }
+                                            Spacer(modifier = Modifier.height(8.dp))
+                                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                Button(
+                                                    onClick = {
+                                                        val delIntent = Intent(Intent.ACTION_DELETE, Uri.parse("package:${threat.packageName}"))
+                                                        context.startActivity(delIntent)
+                                                    },
+                                                    modifier = Modifier.weight(1f),
+                                                    colors = ButtonDefaults.buttonColors(
+                                                        containerColor = Color(0xFFDC2626),
+                                                        contentColor = Color.White
+                                                    ),
+                                                    shape = RoundedCornerShape(8.dp)
+                                                ) {
+                                                    Text("Uninstall", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                                }
+                                                OutlinedButton(
+                                                    onClick = {
+                                                        val infoIntent = Intent(
+                                                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                                            Uri.parse("package:${threat.packageName}")
+                                                        )
+                                                        context.startActivity(infoIntent)
+                                                    },
+                                                    shape = RoundedCornerShape(8.dp),
+                                                    border = BorderStroke(1.dp, theme.accent.copy(alpha = 0.5f))
+                                                ) {
+                                                    Text("App Info", color = theme.accent, fontSize = 12.sp)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -2176,6 +2323,7 @@ fun ToolsTab(theme: AppThemePreset) {
         }
     }
 }
+
 
 
 
