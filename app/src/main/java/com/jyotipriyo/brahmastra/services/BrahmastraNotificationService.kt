@@ -161,7 +161,7 @@ class BrahmastraNotificationService : NotificationListenerService() {
         }
 
         // 4. Smart Multi-OTP Buffer
-        if (!isSelfMessage && activeMode != "Sleep Mode") {
+        if (!isSelfMessage && prefs.getBoolean("smart_otp_on", activeMode != "Sleep Mode")) {
             handlePotentialOtp(title, text)
         }
 
@@ -473,3 +473,4 @@ class BrahmastraNotificationService : NotificationListenerService() {
         scope.cancel()
     }
 }
+

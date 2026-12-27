@@ -239,12 +239,11 @@ class FloatingToggleService : Service() {
         }
     }
 
-    private fun getModeColorInt(mode: String = currentMode): Int = when (mode) {
-        "Study Mode" -> Color.parseColor("#EAB308")
-        "Gaming Mode" -> Color.parseColor("#22C55E")
-        "Sleep Mode" -> Color.parseColor("#A855F7")
-        else -> Color.parseColor("#38BDF8")
-    }
+    private fun getModeProfile(mode: String = currentMode): CustomModeProfile =
+        ModeRepository.getModeByName(this, mode)
+
+    private fun getModeColorInt(mode: String = currentMode): Int =
+        getModeProfile(mode).colorInt()
 
     private fun baseWindowFlags(): Int =
         WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
@@ -745,7 +744,7 @@ class FloatingToggleService : Service() {
         val dndAllowed = nm.isNotificationPolicyAccessGranted
         val dndOn = dndAllowed && nm.currentInterruptionFilter != NotificationManager.INTERRUPTION_FILTER_ALL
 
-        cyberFaceView.updateState(currentMode, accent)
+        cyberFaceView.updateState(getModeProfile(currentMode).faceStyle, accent)
         styleBadgeDrawable()
 
         menuContainer.background = GradientDrawable().apply {
@@ -789,27 +788,35 @@ class FloatingToggleService : Service() {
         headerRow.addView(hideBtn)
         menuContainer.addView(headerRow)
 
-        // 2. Full-Label 2x2 Mode Grid (No cryptic abbreviations!)
-        val modes = listOf("Normal", "Study Mode", "Gaming Mode", "Sleep Mode")
-        modes.chunked(2).forEachIndexed { rowIdx, pair ->
+        // 2. Dynamic Custom Mode Grid (Synced with ModeRepository)
+        val allModes = ModeRepository.getModes(this)
+        val modeGridContainer = LinearLayout(uiContext).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        }
+        allModes.chunked(2).forEachIndexed { rowIdx, pair ->
             val row = LinearLayout(uiContext).apply {
                 orientation = LinearLayout.HORIZONTAL
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { bottomMargin = if (rowIdx == 0) dp(6) else dp(8) }
+                ).apply { bottomMargin = dp(6) }
             }
-            pair.forEachIndexed { idx, fullName ->
-                val selected = fullName == currentMode
-                val mColor = getModeColorInt(fullName)
+            pair.forEachIndexed { idx, profile ->
+                val selected = profile.name.equals(currentMode, ignoreCase = true)
+                val mColor = profile.colorInt()
                 val chip = TextView(uiContext).apply {
                     layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                        if (idx == 0) marginEnd = dp(6)
+                        if (idx == 0 && pair.size > 1) marginEnd = dp(6)
                     }
-                    text = if (selected) "●  $fullName" else fullName
+                    text = if (selected) "● ${profile.name}" else profile.name
                     gravity = Gravity.CENTER
                     textSize = 11.5f
                     maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
                     typeface = if (selected) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
                     setTextColor(if (selected) mColor else Color.parseColor("#CBD5E1"))
                     setPadding(dp(6), dp(9), dp(6), dp(9))
@@ -823,14 +830,26 @@ class FloatingToggleService : Service() {
                     }
                     setOnClickListener {
                         it.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                        selectMode(fullName)
+                        selectMode(profile.name)
                         pulseOrb()
                         collapseMenu(dockImmediately = false)
                     }
                 }
                 row.addView(chip)
             }
-            menuContainer.addView(row)
+            modeGridContainer.addView(row)
+        }
+        if (allModes.size > 6) {
+            val modeScroll = ScrollView(uiContext).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    dp(130)
+                ).apply { bottomMargin = dp(2) }
+            }
+            modeScroll.addView(modeGridContainer)
+            menuContainer.addView(modeScroll)
+        } else {
+            menuContainer.addView(modeGridContainer)
         }
 
         // 3. Full-Label Quick Toggle Row (Privacy Shade | Auto-Reply)
@@ -1438,8 +1457,8 @@ class FloatingToggleService : Service() {
             val rightX = cx + w * 0.17f
             val eyeW = w * 0.11f
 
-            when (mode) {
-                "Normal" -> {
+            when (mode.uppercase()) {
+                "NORMAL" -> {
                     val leftArc = RectF(leftX - eyeW, cy - eyeW * 0.7f, leftX + eyeW, cy + eyeW * 1.1f)
                     val rightArc = RectF(rightX - eyeW, cy - eyeW * 0.7f, rightX + eyeW, cy + eyeW * 1.1f)
                     canvas.drawArc(leftArc, 200f, 140f, false, glowPaint)
@@ -1448,7 +1467,7 @@ class FloatingToggleService : Service() {
                     canvas.drawArc(rightArc, 200f, 140f, false, eyePaint)
                     canvas.drawCircle(cx, cy + h * 0.14f, stroke * 0.45f, dotPaint)
                 }
-                "Study Mode" -> {
+                "STUDY" -> {
                     val y = cy - h * 0.03f
                     canvas.drawLine(leftX - eyeW, y, leftX + eyeW, y, glowPaint)
                     canvas.drawLine(rightX - eyeW, y, rightX + eyeW, y, glowPaint)
@@ -1457,7 +1476,7 @@ class FloatingToggleService : Service() {
                     val dashW = w * 0.09f
                     canvas.drawLine(cx - dashW, cy + h * 0.15f, cx + dashW, cy + h * 0.15f, eyePaint)
                 }
-                "Gaming Mode" -> {
+                "GAMING" -> {
                     val p = Path().apply {
                         moveTo(leftX - eyeW, cy - eyeW * 0.55f)
                         lineTo(leftX + eyeW, cy + eyeW * 0.45f)
@@ -1473,7 +1492,7 @@ class FloatingToggleService : Service() {
                     }
                     canvas.drawPath(mouth, eyePaint)
                 }
-                "Sleep Mode" -> {
+                "SLEEP" -> {
                     val leftArc = RectF(leftX - eyeW, cy - eyeW * 0.9f, leftX + eyeW, cy + eyeW * 0.8f)
                     val rightArc = RectF(rightX - eyeW, cy - eyeW * 0.9f, rightX + eyeW, cy + eyeW * 0.8f)
                     canvas.drawArc(leftArc, 20f, 140f, false, glowPaint)
@@ -1486,5 +1505,6 @@ class FloatingToggleService : Service() {
         }
     }
 }
+
 
 

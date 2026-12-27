@@ -354,11 +354,17 @@ fun HomeTab(theme: AppThemePreset) {
     val prefs = remember { context.getSharedPreferences("brahmastra_prefs", Context.MODE_PRIVATE) }
     val lifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
 
+    var modes by remember {
+        mutableStateOf(com.jyotipriyo.brahmastra.services.ModeRepository.getModes(context))
+    }
     var activeMode by remember {
         mutableStateOf(prefs.getString("active_working_mode", "Normal") ?: "Normal")
     }
     var floatingEnabled by remember {
         mutableStateOf(com.jyotipriyo.brahmastra.services.FloatingToggleService.isRunning)
+    }
+    var editingMode by remember {
+        mutableStateOf<com.jyotipriyo.brahmastra.services.CustomModeProfile?>(null)
     }
 
     fun hasNotifAccess(): Boolean {
@@ -377,7 +383,6 @@ fun HomeTab(theme: AppThemePreset) {
         contract = ActivityResultContracts.RequestPermission()
     ) { granted -> postNotifGranted = granted }
 
-    // Refresh permissions & service state whenever returning to app
     DisposableEffect(lifecycleOwner) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
             if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
@@ -386,19 +391,20 @@ fun HomeTab(theme: AppThemePreset) {
                 postNotifGranted = hasPostNotif()
                 floatingEnabled = com.jyotipriyo.brahmastra.services.FloatingToggleService.isRunning
                 activeMode = prefs.getString("active_working_mode", "Normal") ?: "Normal"
+                modes = com.jyotipriyo.brahmastra.services.ModeRepository.getModes(context)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    // Listen to live mode changes from the Floating Pill
     DisposableEffect(context) {
         val receiver = object : android.content.BroadcastReceiver() {
             override fun onReceive(ctx: Context?, intent: Intent?) {
                 val m = intent?.getStringExtra(com.jyotipriyo.brahmastra.services.FloatingToggleService.EXTRA_MODE)
                 if (!m.isNullOrEmpty()) activeMode = m
                 floatingEnabled = com.jyotipriyo.brahmastra.services.FloatingToggleService.isRunning
+                modes = com.jyotipriyo.brahmastra.services.ModeRepository.getModes(context)
             }
         }
         val filter = android.content.IntentFilter().apply {
@@ -411,189 +417,563 @@ fun HomeTab(theme: AppThemePreset) {
         }
     }
 
-    val modeDescriptions = mapOf(
-        "Normal" to "Standard behavior • All alerts normal",
-        "Study Mode" to "Deep focus • Non-VIP alerts muted + Auto-Reply ready",
-        "Gaming Mode" to "Distraction-free • Landscape edge-dock optimized",
-        "Sleep Mode" to "Night silence • Only VIP bypass alerts allowed"
-    )
+    val activeProfile = modes.firstOrNull { it.name.equals(activeMode, ignoreCase = true) } ?: modes.firstOrNull()
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-        contentPadding = PaddingValues(vertical = 12.dp)
-    ) {
-        item {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = theme.surface),
-                border = BorderStroke(1.dp, theme.accent.copy(alpha = 0.35f)),
-                shape = RoundedCornerShape(16.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically
+    Box(modifier = Modifier.fillMaxSize()) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+            contentPadding = PaddingValues(vertical = 12.dp)
+        ) {
+            item {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = theme.surface),
+                    border = BorderStroke(1.dp, theme.accent.copy(alpha = 0.35f)),
+                    shape = RoundedCornerShape(16.dp)
                 ) {
-                    Icon(Icons.Default.Lock, contentDescription = null, tint = theme.accent, modifier = Modifier.size(28.dp))
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column {
-                        Text("100% Offline Verified", color = theme.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                        Text("Zero INTERNET permission • 0 Bytes sent", color = theme.textSecondary, fontSize = 12.sp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Default.Lock, contentDescription = null, tint = theme.accent, modifier = Modifier.size(28.dp))
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column {
+                            Text("100% Offline Verified", color = theme.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                            Text("Zero INTERNET permission • 0 Bytes sent", color = theme.textSecondary, fontSize = 12.sp)
+                        }
                     }
                 }
             }
-        }
 
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("Working Modes", color = theme.textPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp, modifier = Modifier.weight(1f))
-                Text(activeMode, color = theme.accent, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
-            }
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                modeDescriptions[activeMode] ?: "",
-                color = theme.textSecondary,
-                fontSize = 12.sp
-            )
-            Spacer(modifier = Modifier.height(10.dp))
-            val modes = listOf("Normal", "Study Mode", "Gaming Mode", "Sleep Mode")
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                modes.chunked(2).forEach { rowItems ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        rowItems.forEach { mode ->
-                            val selected = activeMode == mode
-                            Card(
-                                modifier = Modifier.weight(1f).clickable {
-                                    activeMode = mode
-                                    com.jyotipriyo.brahmastra.services.ModeAutomationHelper.applyMode(context, mode)
-                                },
-                                colors = CardDefaults.cardColors(containerColor = if (selected) theme.accentSoft else theme.surface),
-                                border = BorderStroke(1.dp, if (selected) theme.accent else Color.White.copy(alpha = 0.08f)),
-                                shape = RoundedCornerShape(14.dp)
-                            ) {
-                                Box(modifier = Modifier.padding(16.dp), contentAlignment = Alignment.Center) {
-                                    Text(
-                                        mode,
-                                        color = if (selected) theme.accent else theme.textPrimary,
-                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                        fontSize = 14.sp
-                                    )
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Working Modes", color = theme.textPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                        Text(
+                            activeProfile?.let { "${it.name} • ${it.shortSummary()}" } ?: activeMode,
+                            color = theme.textSecondary,
+                            fontSize = 12.sp
+                        )
+                    }
+                    Surface(
+                        color = theme.accentSoft,
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, theme.accent.copy(alpha = 0.6f)),
+                        modifier = Modifier.clickable {
+                            editingMode = com.jyotipriyo.brahmastra.services.CustomModeProfile(
+                                id = java.util.UUID.randomUUID().toString(),
+                                name = "",
+                                colorHex = "#FB923C",
+                                faceStyle = "WORK",
+                                enableDnd = true,
+                                enableAutoReply = true,
+                                customReplyMsg = "I'm busy right now, will reply soon.",
+                                enableVipBypass = true,
+                                enablePhishingGuard = true,
+                                enableSmartOtp = true,
+                                isLockedDefault = false
+                            )
+                        }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Default.Add, contentDescription = "New Mode", tint = theme.accent, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("New Mode", color = theme.accent, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    modes.chunked(2).forEach { rowItems ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            rowItems.forEach { profile ->
+                                val selected = activeMode.equals(profile.name, ignoreCase = true)
+                                val mColor = Color(profile.colorInt())
+                                Card(
+                                    modifier = Modifier.weight(1f).clickable {
+                                        activeMode = profile.name
+                                        com.jyotipriyo.brahmastra.services.ModeAutomationHelper.applyMode(context, profile.name)
+                                    },
+                                    colors = CardDefaults.cardColors(
+                                        containerColor = if (selected) mColor.copy(alpha = 0.16f) else theme.surface
+                                    ),
+                                    border = BorderStroke(1.dp, if (selected) mColor else Color.White.copy(alpha = 0.08f)),
+                                    shape = RoundedCornerShape(14.dp)
+                                ) {
+                                    Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(9.dp)
+                                                    .clip(CircleShape)
+                                                    .background(mColor)
+                                            )
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text(
+                                                profile.name,
+                                                color = if (selected) mColor else theme.textPrimary,
+                                                fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                                                fontSize = 13.5.sp,
+                                                maxLines = 1,
+                                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            IconButton(
+                                                onClick = { editingMode = profile },
+                                                modifier = Modifier.size(24.dp)
+                                            ) {
+                                                Icon(
+                                                    androidx.compose.material.icons.Icons.Default.Edit,
+                                                    contentDescription = "Edit Mode",
+                                                    tint = theme.textSecondary,
+                                                    modifier = Modifier.size(15.dp)
+                                                )
+                                            }
+                                        }
+                                        Spacer(modifier = Modifier.height(4.dp))
+                                        Text(
+                                            profile.shortSummary(),
+                                            color = theme.textSecondary,
+                                            fontSize = 10.5.sp,
+                                            maxLines = 1,
+                                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                        )
+                                    }
                                 }
                             }
+                            if (rowItems.size == 1) {
+                                Spacer(modifier = Modifier.weight(1f))
+                            }
+                        }
+                    }
+                }
+            }
+
+            item {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = theme.surface),
+                    border = BorderStroke(1.dp, if (floatingEnabled) theme.accent.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.06f)),
+                    shape = RoundedCornerShape(16.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Edge-Docked Floating Toggle", color = theme.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                            Text(
+                                if (floatingEnabled) "Active on screen edge • Synced with custom modes"
+                                else "Snaps to screen edge • Separate Portrait & Landscape positions",
+                                color = theme.textSecondary,
+                                fontSize = 12.sp
+                            )
+                        }
+                        Switch(
+                            checked = floatingEnabled,
+                            onCheckedChange = { turnOn ->
+                                if (turnOn) {
+                                    if (!Settings.canDrawOverlays(context)) {
+                                        Toast.makeText(context, "Please allow Overlay permission first", Toast.LENGTH_SHORT).show()
+                                        context.startActivity(
+                                            Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))
+                                        )
+                                    } else {
+                                        val svcIntent = Intent(context, com.jyotipriyo.brahmastra.services.FloatingToggleService::class.java)
+                                        ContextCompat.startForegroundService(context, svcIntent)
+                                        floatingEnabled = true
+                                    }
+                                } else {
+                                    context.stopService(Intent(context, com.jyotipriyo.brahmastra.services.FloatingToggleService::class.java))
+                                    floatingEnabled = false
+                                }
+                            },
+                            colors = SwitchDefaults.colors(checkedThumbColor = theme.bg, checkedTrackColor = theme.accent)
+                        )
+                    }
+                }
+            }
+
+            item {
+                if (notifGranted && overlayGranted && postNotifGranted) {
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = theme.surface),
+                        border = BorderStroke(1.dp, Color(0xFF22C55E).copy(alpha = 0.35f)),
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Default.Check, contentDescription = null, tint = Color(0xFF22C55E), modifier = Modifier.size(20.dp))
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Text(
+                                "All Offline Permissions Active",
+                                color = theme.textPrimary,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 13.sp
+                            )
+                        }
+                    }
+                } else {
+                    Text("Required Offline Permissions", color = theme.textPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    Spacer(modifier = Modifier.height(8.dp))
+                    if (!notifGranted) {
+                        Button(
+                            onClick = { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) },
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = ButtonDefaults.buttonColors(containerColor = theme.surface, contentColor = theme.textPrimary),
+                            border = BorderStroke(1.dp, theme.accent.copy(alpha = 0.4f)),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Text("1. Grant Notification Access (Auto-Reply & OTP)", modifier = Modifier.padding(vertical = 4.dp))
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                    }
+                    if (!overlayGranted) {
+                        Button(
+                            onClick = {
+                                context.startActivity(
+                                    Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))
+                                )
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = ButtonDefaults.buttonColors(containerColor = theme.surface, contentColor = theme.textPrimary),
+                            border = BorderStroke(1.dp, theme.accent.copy(alpha = 0.4f)),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Text("2. Grant Overlay Permission (Floating Toggle)", modifier = Modifier.padding(vertical = 4.dp))
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                    }
+                    if (!postNotifGranted && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+                        Button(
+                            onClick = { postNotifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) },
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = ButtonDefaults.buttonColors(containerColor = theme.surface, contentColor = theme.textPrimary),
+                            border = BorderStroke(1.dp, theme.accent.copy(alpha = 0.4f)),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Text("3. Allow Alert Notifications (Phishing & OTP)", modifier = Modifier.padding(vertical = 4.dp))
                         }
                     }
                 }
             }
         }
 
-        item {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = theme.surface),
-                border = BorderStroke(1.dp, if (floatingEnabled) theme.accent.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.06f)),
-                shape = RoundedCornerShape(16.dp)
+        // Full-Screen In-Tab Custom Mode Editor (No Dialog clipping on Android 16)
+        editingMode?.let { draft ->
+            androidx.activity.compose.BackHandler(onBack = { editingMode = null })
+            CustomModeEditorOverlay(
+                theme = theme,
+                initial = draft,
+                isNew = modes.none { it.id == draft.id },
+                onDismiss = { editingMode = null },
+                onSave = { saved ->
+                    modes = com.jyotipriyo.brahmastra.services.ModeRepository.saveMode(context, saved)
+                    context.sendBroadcast(
+                        Intent(com.jyotipriyo.brahmastra.services.FloatingToggleService.ACTION_STATE_SYNC)
+                            .setPackage(context.packageName)
+                    )
+                    editingMode = null
+                    Toast.makeText(context, "Saved mode: ${saved.name}", Toast.LENGTH_SHORT).show()
+                },
+                onDelete = { id ->
+                    modes = com.jyotipriyo.brahmastra.services.ModeRepository.deleteMode(context, id)
+                    activeMode = prefs.getString("active_working_mode", "Normal") ?: "Normal"
+                    context.sendBroadcast(
+                        Intent(com.jyotipriyo.brahmastra.services.FloatingToggleService.ACTION_STATE_SYNC)
+                            .setPackage(context.packageName)
+                    )
+                    editingMode = null
+                    Toast.makeText(context, "Mode deleted", Toast.LENGTH_SHORT).show()
+                }
+            )
+        }
+    }
+}
+
+@Composable
+fun CustomModeEditorOverlay(
+    theme: AppThemePreset,
+    initial: com.jyotipriyo.brahmastra.services.CustomModeProfile,
+    isNew: Boolean,
+    onDismiss: () -> Unit,
+    onSave: (com.jyotipriyo.brahmastra.services.CustomModeProfile) -> Unit,
+    onDelete: (String) -> Unit
+) {
+    var name by remember { mutableStateOf(initial.name) }
+    var colorHex by remember { mutableStateOf(initial.colorHex) }
+    var faceStyle by remember { mutableStateOf(initial.faceStyle) }
+    var enableDnd by remember { mutableStateOf(initial.enableDnd) }
+    var enableAutoReply by remember { mutableStateOf(initial.enableAutoReply) }
+    var customReplyMsg by remember { mutableStateOf(initial.customReplyMsg) }
+    var enableVipBypass by remember { mutableStateOf(initial.enableVipBypass) }
+    var enablePhishingGuard by remember { mutableStateOf(initial.enablePhishingGuard) }
+    var enableSmartOtp by remember { mutableStateOf(initial.enableSmartOtp) }
+
+    val selectedColor = Color(
+        try { android.graphics.Color.parseColor(colorHex) } catch (_: Exception) { android.graphics.Color.parseColor("#38BDF8") }
+    )
+
+    @Composable
+    fun ModeToggleRow(title: String, subtitle: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(theme.surface)
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(title, color = theme.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 13.5.sp)
+                Text(subtitle, color = theme.textSecondary, fontSize = 11.5.sp)
+            }
+            Switch(
+                checked = checked,
+                onCheckedChange = onCheckedChange,
+                colors = SwitchDefaults.colors(checkedThumbColor = theme.bg, checkedTrackColor = selectedColor)
+            )
+        }
+    }
+
+    Surface(modifier = Modifier.fillMaxSize(), color = theme.bg) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .imePadding()
+                .padding(horizontal = 16.dp, vertical = 12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Edge-Docked Floating Toggle", color = theme.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-                        Text(
-                            if (floatingEnabled) "Active on screen edge • Tap pill to switch modes"
-                            else "Snaps to screen edge • Separate Portrait & Landscape positions",
-                            color = theme.textSecondary,
-                            fontSize = 12.sp
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        if (isNew) "Create Custom Mode" else "Edit Mode Controls",
+                        color = theme.textPrimary,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        "Choose exactly what turns ON or OFF in this mode",
+                        color = theme.textSecondary,
+                        fontSize = 12.sp
+                    )
+                }
+                IconButton(onClick = onDismiss) {
+                    Icon(Icons.Default.Close, contentDescription = "Close", tint = theme.textSecondary)
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            LazyColumn(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                item {
+                    OutlinedTextField(
+                        value = name,
+                        onValueChange = { if (!initial.isLockedDefault) name = it },
+                        enabled = !initial.isLockedDefault,
+                        label = { Text("Mode Name (e.g., Work, Office, Driving)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = selectedColor,
+                            unfocusedBorderColor = Color.White.copy(alpha = 0.14f),
+                            focusedTextColor = theme.textPrimary,
+                            unfocusedTextColor = theme.textPrimary,
+                            disabledTextColor = theme.textSecondary
+                        )
+                    )
+                }
+
+                item {
+                    Text("Accent Color", color = theme.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        com.jyotipriyo.brahmastra.services.ModeRepository.colorPalette.forEach { (hex, _) ->
+                            val c = Color(android.graphics.Color.parseColor(hex))
+                            val isSel = hex.equals(colorHex, ignoreCase = true)
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(CircleShape)
+                                    .background(c)
+                                    .border(
+                                        width = if (isSel) 3.dp else 1.dp,
+                                        color = if (isSel) Color.White else Color.Transparent,
+                                        shape = CircleShape
+                                    )
+                                    .clickable { colorHex = hex },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (isSel) {
+                                    Icon(Icons.Default.Check, contentDescription = null, tint = Color.Black, modifier = Modifier.size(16.dp))
+                                }
+                            }
+                        }
+                    }
+                }
+
+                item {
+                    Text("Floating Orb Expression", color = theme.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        com.jyotipriyo.brahmastra.services.ModeRepository.faceStyles.chunked(3).forEach { row ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                                row.forEach { (key, label) ->
+                                    val sel = faceStyle == key
+                                    Surface(
+                                        modifier = Modifier.weight(1f).clickable { faceStyle = key },
+                                        color = if (sel) selectedColor.copy(alpha = 0.18f) else theme.surface,
+                                        border = BorderStroke(1.dp, if (sel) selectedColor else Color.White.copy(alpha = 0.08f)),
+                                        shape = RoundedCornerShape(10.dp)
+                                    ) {
+                                        Text(
+                                            label,
+                                            color = if (sel) selectedColor else theme.textPrimary,
+                                            fontSize = 11.5.sp,
+                                            fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal,
+                                            modifier = Modifier.padding(vertical = 8.dp, horizontal = 6.dp),
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                item {
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text("Mode Automation Checklist", color = theme.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                }
+
+                item {
+                    ModeToggleRow(
+                        title = "Priority DND (Silence Alerts)",
+                        subtitle = "Mutes non-VIP calls & notifications automatically",
+                        checked = enableDnd,
+                        onCheckedChange = { enableDnd = it }
+                    )
+                }
+
+                item {
+                    ModeToggleRow(
+                        title = "Smart Auto-Reply",
+                        subtitle = "Replies to greetings/pings in selected apps",
+                        checked = enableAutoReply,
+                        onCheckedChange = { enableAutoReply = it }
+                    )
+                }
+
+                if (enableAutoReply) {
+                    item {
+                        OutlinedTextField(
+                            value = customReplyMsg,
+                            onValueChange = { customReplyMsg = it },
+                            label = { Text("Auto-Reply Message for this Mode") },
+                            placeholder = { Text("e.g., In a meeting, will reply soon.") },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = selectedColor,
+                                unfocusedBorderColor = Color.White.copy(alpha = 0.14f),
+                                focusedTextColor = theme.textPrimary,
+                                unfocusedTextColor = theme.textPrimary
+                            )
                         )
                     }
-                    Switch(
-                        checked = floatingEnabled,
-                        onCheckedChange = { turnOn ->
-                            if (turnOn) {
-                                if (!Settings.canDrawOverlays(context)) {
-                                    Toast.makeText(context, "Please allow Overlay permission first", Toast.LENGTH_SHORT).show()
-                                    context.startActivity(
-                                        Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))
-                                    )
-                                } else {
-                                    val svcIntent = Intent(context, com.jyotipriyo.brahmastra.services.FloatingToggleService::class.java)
-                                    ContextCompat.startForegroundService(context, svcIntent)
-                                    floatingEnabled = true
-                                }
-                            } else {
-                                context.stopService(Intent(context, com.jyotipriyo.brahmastra.services.FloatingToggleService::class.java))
-                                floatingEnabled = false
-                            }
-                        },
-                        colors = SwitchDefaults.colors(checkedThumbColor = theme.bg, checkedTrackColor = theme.accent)
+                }
+
+                item {
+                    ModeToggleRow(
+                        title = "VIP Vibrate Bypass",
+                        subtitle = "Selected VIP contacts still vibrate through silent/DND",
+                        checked = enableVipBypass,
+                        onCheckedChange = { enableVipBypass = it }
+                    )
+                }
+
+                item {
+                    ModeToggleRow(
+                        title = "Offline Phishing Link Guard",
+                        subtitle = "Warn immediately on scam/shortened links",
+                        checked = enablePhishingGuard,
+                        onCheckedChange = { enablePhishingGuard = it }
+                    )
+                }
+
+                item {
+                    ModeToggleRow(
+                        title = "Smart OTP Auto-Copy",
+                        subtitle = "Automatically copy incoming OTPs to clipboard",
+                        checked = enableSmartOtp,
+                        onCheckedChange = { enableSmartOtp = it }
                     )
                 }
             }
-        }
 
-        item {
-            if (notifGranted && overlayGranted && postNotifGranted) {
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = theme.surface),
-                    border = BorderStroke(1.dp, Color(0xFF22C55E).copy(alpha = 0.35f)),
-                    shape = RoundedCornerShape(14.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically
+            Spacer(modifier = Modifier.height(10.dp))
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                if (!isNew && !initial.isLockedDefault) {
+                    Button(
+                        onClick = { onDelete(initial.id) },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFFDC2626).copy(alpha = 0.16f),
+                            contentColor = Color(0xFFF87171)
+                        ),
+                        border = BorderStroke(1.dp, Color(0xFFF87171).copy(alpha = 0.4f)),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.height(48.dp)
                     ) {
-                        Icon(Icons.Default.Check, contentDescription = null, tint = Color(0xFF22C55E), modifier = Modifier.size(20.dp))
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Text(
-                            "All Offline Permissions Active",
-                            color = theme.textPrimary,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 13.sp
-                        )
+                        Icon(androidx.compose.material.icons.Icons.Default.Delete, contentDescription = "Delete", modifier = Modifier.size(18.dp))
                     }
                 }
-            } else {
-                Text("Required Offline Permissions", color = theme.textPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                Spacer(modifier = Modifier.height(8.dp))
-                if (!notifGranted) {
-                    Button(
-                        onClick = { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) },
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.buttonColors(containerColor = theme.surface, contentColor = theme.textPrimary),
-                        border = BorderStroke(1.dp, theme.accent.copy(alpha = 0.4f)),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Text("1. Grant Notification Access (Auto-Reply & OTP)", modifier = Modifier.padding(vertical = 4.dp))
-                    }
-                    Spacer(modifier = Modifier.height(8.dp))
-                }
-                if (!overlayGranted) {
-                    Button(
-                        onClick = {
-                            context.startActivity(
-                                Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))
+
+                Button(
+                    onClick = {
+                        onSave(
+                            initial.copy(
+                                name = name.trim().ifEmpty { "Custom Mode" },
+                                colorHex = colorHex,
+                                faceStyle = faceStyle,
+                                enableDnd = enableDnd,
+                                enableAutoReply = enableAutoReply,
+                                customReplyMsg = customReplyMsg.trim(),
+                                enableVipBypass = enableVipBypass,
+                                enablePhishingGuard = enablePhishingGuard,
+                                enableSmartOtp = enableSmartOtp
                             )
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.buttonColors(containerColor = theme.surface, contentColor = theme.textPrimary),
-                        border = BorderStroke(1.dp, theme.accent.copy(alpha = 0.4f)),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Text("2. Grant Overlay Permission (Floating Toggle)", modifier = Modifier.padding(vertical = 4.dp))
-                    }
-                    Spacer(modifier = Modifier.height(8.dp))
-                }
-                if (!postNotifGranted && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-                    Button(
-                        onClick = { postNotifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) },
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.buttonColors(containerColor = theme.surface, contentColor = theme.textPrimary),
-                        border = BorderStroke(1.dp, theme.accent.copy(alpha = 0.4f)),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Text("3. Allow Alert Notifications (Phishing & OTP)", modifier = Modifier.padding(vertical = 4.dp))
-                    }
+                        )
+                    },
+                    enabled = name.trim().isNotEmpty(),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = selectedColor,
+                        contentColor = Color(0xFF0B0F17)
+                    ),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.weight(1f).height(48.dp)
+                ) {
+                    Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(if (isNew) "Create Mode" else "Save Changes", fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -1184,6 +1564,7 @@ fun ToolsTab(theme: AppThemePreset) {
         }
     }
 }
+
 
 
 
