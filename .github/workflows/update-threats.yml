@@ -1,0 +1,36 @@
+﻿name: Daily Threat Rules Auto-Update
+
+on:
+  schedule:
+    - cron: '30 21 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update-threat-rules:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Fetch and sanitize latest threat feeds
+        run: python scripts/update_threat_rules.py
+
+      - name: Commit updated threat_rules.json
+        run: |
+          git config user.name "Brahmastra Threat Bot"
+          git config user.email "actions@users.noreply.github.com"
+          if ! git diff --quiet threat_rules.json; then
+            git add threat_rules.json
+            git commit -m "chore(threat-intel): auto-update daily threat rules"
+            git push
+          else
+            echo "threat_rules.json already up to date."
+          fi

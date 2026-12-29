@@ -1521,6 +1521,15 @@ fun ShieldTab(theme: AppThemePreset) {
     var isSyncingRules by remember { mutableStateOf(false) }
     var rulesInfo by remember { mutableStateOf(com.jyotipriyo.brahmastra.services.ThreatIntelManager.getRules(context)) }
     var screenShieldOn by remember { mutableStateOf(prefs.getBoolean("screen_privacy_shield_on", true)) }
+    var storageApkResult by remember { mutableStateOf<com.jyotipriyo.brahmastra.services.StorageApkScanResult?>(null) }
+    var isScanningStorageApks by remember { mutableStateOf(false) }
+    var storageScanStatus by remember { mutableStateOf("") }
+    var pinnedApps by remember { mutableStateOf(com.jyotipriyo.brahmastra.services.ThreatIntelManager.getWhitelist(context).values.sortedBy { it.packageName }) }
+    var showPinnedManager by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        com.jyotipriyo.brahmastra.services.ThreatSyncJobService.scheduleDailySync(context)
+    }
     val uiScope = rememberCoroutineScope()
 
     // Anti-AI Spyware Audit state
@@ -1884,6 +1893,7 @@ fun ShieldTab(theme: AppThemePreset) {
                                                             com.jyotipriyo.brahmastra.services.ThreatIntelManager.pinTrustedApp(
                                                                 context, threat.packageName, threat.certSha256, threat.apkSha256
                                                             )
+                                                            pinnedApps = com.jyotipriyo.brahmastra.services.ThreatIntelManager.getWhitelist(context).values.sortedBy { it.packageName }
                                                             Toast.makeText(context, "Trusted via SHA-256 Cert Pinning", Toast.LENGTH_SHORT).show()
                                                             uiScope.launch {
                                                                 malwareScanResult = withContext(Dispatchers.IO) {
@@ -1912,6 +1922,231 @@ fun ShieldTab(theme: AppThemePreset) {
                                                         Text("VT Hash", color = theme.accent, fontSize = 11.5.sp)
                                                     }
                                                 }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Pre-Install Downloads & WhatsApp APK Scanner + Trusted Pin Manager
+            item {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = theme.surface),
+                    border = BorderStroke(1.dp, theme.accent.copy(alpha = 0.35f)),
+                    shape = RoundedCornerShape(16.dp)
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+                        Text("Pre-Install APK Scanner", color = theme.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                        Text("Scans Downloads, WhatsApp & Telegram APKs before install + 1-tap delete", color = theme.textSecondary, fontSize = 12.sp)
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        val hasStorageAccess = android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.R ||
+                            android.os.Environment.isExternalStorageManager()
+
+                        Button(
+                            onClick = {
+                                val granted = android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.R ||
+                                    android.os.Environment.isExternalStorageManager()
+                                if (!granted) {
+                                    try {
+                                        val intent = Intent(
+                                            Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                                            Uri.parse("package:${context.packageName}")
+                                        )
+                                        context.startActivity(intent)
+                                    } catch (_: Exception) {
+                                        context.startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+                                    }
+                                    Toast.makeText(context, "Allow All Files Access, then tap Scan again", Toast.LENGTH_LONG).show()
+                                } else if (!isScanningStorageApks) {
+                                    isScanningStorageApks = true
+                                    storageScanStatus = "Searching Downloads, WhatsApp & Telegram..."
+                                    val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+                                    uiScope.launch {
+                                        val res = withContext(Dispatchers.IO) {
+                                            com.jyotipriyo.brahmastra.services.StorageApkScanner.scanStorageApks(context) { cur, tot, name ->
+                                                mainHandler.post {
+                                                    storageScanStatus = "Scanning APK $cur/$tot: $name"
+                                                }
+                                            }
+                                        }
+                                        storageApkResult = res
+                                        isScanningStorageApks = false
+                                    }
+                                }
+                            },
+                            enabled = !isScanningStorageApks,
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = ButtonDefaults.buttonColors(containerColor = theme.accent, contentColor = theme.bg),
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Text(
+                                when {
+                                    isScanningStorageApks -> "Scanning Storage APKs..."
+                                    !hasStorageAccess -> "Grant Storage Access & Scan APKs"
+                                    else -> "Scan Downloads & WhatsApp APKs"
+                                },
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 12.5.sp
+                            )
+                        }
+
+                        if (isScanningStorageApks && storageScanStatus.isNotBlank()) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            LinearProgressIndicator(
+                                modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)),
+                                color = theme.accent,
+                                trackColor = theme.bg
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(storageScanStatus, color = theme.textSecondary, fontSize = 11.sp, maxLines = 1)
+                        }
+
+                        storageApkResult?.let { res ->
+                            Spacer(modifier = Modifier.height(10.dp))
+                            if (res.threats.isEmpty()) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(theme.bg)
+                                        .border(1.dp, Color(0xFF22C55E).copy(alpha = 0.35f), RoundedCornerShape(10.dp))
+                                        .padding(10.dp)
+                                ) {
+                                    Text(
+                                        "✓ Clean — Checked ${res.totalApksFound} APK file(s) in Downloads/WhatsApp/Telegram. Zero malicious APKs found.",
+                                        color = Color(0xFF22C55E),
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                            } else {
+                                Text(
+                                    "⚠ ${res.threats.size} Risky APK File(s) Found (out of ${res.totalApksFound}):",
+                                    color = Color(0xFFF87171),
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 12.sp
+                                )
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    res.threats.forEach { apk ->
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .background(theme.bg)
+                                                .border(1.dp, Color(0xFFF87171).copy(alpha = 0.5f), RoundedCornerShape(12.dp))
+                                                .padding(12.dp)
+                                        ) {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text(apk.fileName, color = theme.textPrimary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                                    Text("${apk.folderLabel} • ${apk.packageName}", color = theme.textSecondary, fontSize = 10.5.sp)
+                                                }
+                                                Surface(color = Color(0xFFDC2626).copy(alpha = 0.2f), shape = RoundedCornerShape(6.dp)) {
+                                                    Text(
+                                                        "Risk ${apk.riskScore}/100",
+                                                        color = Color(0xFFF87171),
+                                                        fontWeight = FontWeight.Bold,
+                                                        fontSize = 11.sp,
+                                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                                                    )
+                                                }
+                                            }
+                                            Spacer(modifier = Modifier.height(4.dp))
+                                            Text(apk.threatCategory, color = Color(0xFFFBBF24), fontWeight = FontWeight.SemiBold, fontSize = 11.5.sp)
+                                            Spacer(modifier = Modifier.height(4.dp))
+                                            apk.behaviors.forEach { b ->
+                                                Text("• $b", color = theme.textSecondary, fontSize = 11.sp)
+                                            }
+                                            Spacer(modifier = Modifier.height(8.dp))
+                                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                Button(
+                                                    onClick = {
+                                                        val deleted = com.jyotipriyo.brahmastra.services.StorageApkScanner.deleteApkFile(apk.filePath)
+                                                        if (deleted) {
+                                                            Toast.makeText(context, "Deleted ${apk.fileName}", Toast.LENGTH_SHORT).show()
+                                                            storageApkResult = res.copy(
+                                                                threats = res.threats.filterNot { it.filePath == apk.filePath }
+                                                            )
+                                                        } else {
+                                                            Toast.makeText(context, "Could not delete file", Toast.LENGTH_SHORT).show()
+                                                        }
+                                                    },
+                                                    modifier = Modifier.weight(1f),
+                                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFDC2626), contentColor = Color.White),
+                                                    shape = RoundedCornerShape(8.dp)
+                                                ) {
+                                                    Text("Delete APK", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                                }
+                                                if (apk.apkSha256.length == 64) {
+                                                    OutlinedButton(
+                                                        onClick = {
+                                                            context.startActivity(
+                                                                Intent(Intent.ACTION_VIEW, Uri.parse("https://www.virustotal.com/gui/file/${apk.apkSha256}"))
+                                                            )
+                                                        },
+                                                        shape = RoundedCornerShape(8.dp),
+                                                        border = BorderStroke(1.dp, theme.accent.copy(alpha = 0.5f))
+                                                    ) {
+                                                        Text("VT Hash", color = theme.accent, fontSize = 11.5.sp)
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Trusted Cert-Pinned Apps Manager + Auto-Sync Status
+                        Spacer(modifier = Modifier.height(10.dp))
+                        HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Auto Daily Sync: Active", color = Color(0xFF22C55E), fontWeight = FontWeight.SemiBold, fontSize = 11.5.sp)
+                                Text("SHA-256 Cert-Pinned Apps: ${pinnedApps.size}", color = theme.textSecondary, fontSize = 11.sp)
+                            }
+                            TextButton(onClick = {
+                                pinnedApps = com.jyotipriyo.brahmastra.services.ThreatIntelManager.getWhitelist(context).values.sortedBy { it.packageName }
+                                showPinnedManager = !showPinnedManager
+                            }) {
+                                Text(if (showPinnedManager) "Hide Pins" else "Manage Pins", color = theme.accent, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                            }
+                        }
+
+                        AnimatedVisibility(visible = showPinnedManager) {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 6.dp)) {
+                                if (pinnedApps.isEmpty()) {
+                                    Text("No apps pinned yet.", color = theme.textSecondary, fontSize = 11.5.sp)
+                                } else {
+                                    pinnedApps.forEach { pin ->
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .background(theme.bg)
+                                                .border(1.dp, Color(0xFF22C55E).copy(alpha = 0.3f), RoundedCornerShape(8.dp))
+                                                .padding(horizontal = 10.dp, vertical = 7.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(pin.packageName, color = theme.textPrimary, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+                                                Text("SHA-256: ${pin.certSha256.take(18)}...", color = theme.textSecondary, fontSize = 10.sp)
+                                            }
+                                            TextButton(onClick = {
+                                                com.jyotipriyo.brahmastra.services.ThreatIntelManager.removePinnedApp(context, pin.packageName)
+                                                pinnedApps = com.jyotipriyo.brahmastra.services.ThreatIntelManager.getWhitelist(context).values.sortedBy { it.packageName }
+                                            }) {
+                                                Text("Unpin", color = Color(0xFFF87171), fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
                                             }
                                         }
                                     }
@@ -2515,6 +2750,7 @@ fun ToolsTab(theme: AppThemePreset) {
         }
     }
 }
+
 
 
 
