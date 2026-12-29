@@ -207,7 +207,7 @@ class FloatingToggleService : Service() {
         val notification: Notification = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_lock_idle_lock)
             .setContentTitle("Brahmastra Active • $currentMode")
-            .setContentText("Command Orb running (100% offline)")
+            .setContentText("Command Orb running (Privacy-First)")
             .setOngoing(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setContentIntent(pi)
@@ -1213,7 +1213,7 @@ class FloatingToggleService : Service() {
             val notif = NotificationCompat.Builder(this, CHANNEL_ID)
                 .setSmallIcon(android.R.drawable.ic_lock_idle_lock)
                 .setContentTitle("Brahmastra Active • $currentMode")
-                .setContentText("Command Orb running (100% offline)")
+                .setContentText("Command Orb running (Privacy-First)")
                 .setOngoing(true)
                 .setPriority(NotificationCompat.PRIORITY_LOW)
                 .setContentIntent(pi)
@@ -1609,3 +1609,4 @@ class FloatingToggleService : Service() {
         }
     }
 }
+

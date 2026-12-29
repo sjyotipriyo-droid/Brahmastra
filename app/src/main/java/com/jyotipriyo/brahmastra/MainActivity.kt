@@ -1,4 +1,7 @@
-﻿package com.jyotipriyo.brahmastra
+package com.jyotipriyo.brahmastra
+import androidx.compose.runtime.key
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.fadeOut
 
 import android.Manifest
 import android.content.Context
@@ -163,7 +166,7 @@ fun ProfessionalSplashScreen(theme: AppThemePreset, onFinished: () -> Unit) {
             )
             Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = "100% OFFLINE PRIVACY & FOCUS SUITE",
+                text = "PRIVACY-FIRST THREAT & FOCUS SUITE",
                 color = theme.accent,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Medium,
@@ -181,6 +184,7 @@ fun BrahmastraMainShell(
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
     var showThemeSheet by remember { mutableStateOf(false) }
+    var showAboutDev by remember { mutableStateOf(false) }
 
     Scaffold(
         containerColor = theme.bg,
@@ -191,7 +195,7 @@ fun BrahmastraMainShell(
                     titleContentColor = theme.textPrimary
                 ),
                 title = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { showAboutDev = true }.padding(end = 8.dp, top = 2.dp, bottom = 2.dp)) {
                         Image(
                             painter = painterResource(id = R.drawable.ic_brahmastra_logo),
                             contentDescription = null,
@@ -251,6 +255,91 @@ fun BrahmastraMainShell(
                 2 -> ToolsTab(theme)
             }
         }
+    }
+
+    if (showAboutDev) {
+        val devContext = LocalContext.current
+        AlertDialog(
+            onDismissRequest = { showAboutDev = false },
+            containerColor = theme.surface,
+            title = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Image(
+                        painter = painterResource(id = R.drawable.ic_brahmastra_logo),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)).scale(1.15f)
+                    )
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column {
+                        Text("Brahmastra", color = theme.textPrimary, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                        Text("v1.1.0 • Signed Release", color = theme.accent, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(theme.bg)
+                            .border(1.dp, theme.accent.copy(alpha = 0.3f), RoundedCornerShape(12.dp))
+                            .padding(12.dp)
+                    ) {
+                        Text("DEVELOPED BY", color = theme.accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                        Spacer(modifier = Modifier.height(3.dp))
+                        Text("Jyotipriyo Saha", color = theme.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        Text("Founder of Three Pixels", color = theme.accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Cybersecurity Researcher & Full-Stack App Developer", color = theme.textSecondary, fontSize = 11.5.sp)
+                    }
+
+                    Text(
+                        "Engineered to defend Android devices against modern RATs, hidden APK droppers, AI-phishing, BLE spam, and privacy leaks — with zero user tracking.",
+                        color = theme.textSecondary,
+                        fontSize = 12.sp
+                    )
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        OutlinedButton(
+                            onClick = {
+                                devContext.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/sjyotipriyo-droid")))
+                            },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, theme.accent.copy(alpha = 0.5f))
+                        ) {
+                            Text("GitHub", color = theme.accent, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                devContext.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.linkedin.com/in/jyotipriyo-saha-575652380")))
+                            },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, theme.accent.copy(alpha = 0.5f))
+                        ) {
+                            Text("LinkedIn", color = theme.accent, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            devContext.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.facebook.com/share/19rqH7xxfY/")))
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, theme.accent.copy(alpha = 0.35f))
+                    ) {
+                        Text("Facebook Profile", color = theme.textPrimary, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showAboutDev = false }) {
+                    Text("Close", color = theme.accent, fontWeight = FontWeight.Bold)
+                }
+            }
+        )
     }
 
     if (showThemeSheet) {
@@ -363,7 +452,7 @@ fun SelectableChipGrid(
 fun HomeTab(theme: AppThemePreset) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("brahmastra_prefs", Context.MODE_PRIVATE) }
-    val lifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
 
     var modes by remember {
         mutableStateOf(com.jyotipriyo.brahmastra.services.ModeRepository.getModes(context))
@@ -632,7 +721,7 @@ fun HomeTab(theme: AppThemePreset) {
                             Icon(Icons.Default.Check, contentDescription = null, tint = Color(0xFF22C55E), modifier = Modifier.size(20.dp))
                             Spacer(modifier = Modifier.width(10.dp))
                             Text(
-                                "All Offline Permissions Active",
+                                "All Core Permissions Active",
                                 color = theme.textPrimary,
                                 fontWeight = FontWeight.SemiBold,
                                 fontSize = 13.sp
@@ -640,7 +729,7 @@ fun HomeTab(theme: AppThemePreset) {
                         }
                     }
                 } else {
-                    Text("Required Offline Permissions", color = theme.textPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    Text("Required Security Permissions", color = theme.textPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                     Spacer(modifier = Modifier.height(8.dp))
                     if (!notifGranted) {
                         Button(
@@ -1518,6 +1607,38 @@ fun ShieldTab(theme: AppThemePreset) {
     var scanProgressCurrent by remember { mutableStateOf(0) }
     var scanProgressTotal by remember { mutableStateOf(0) }
     var scanCurrentApp by remember { mutableStateOf("") }
+    var removingThreatPkgs by remember { mutableStateOf(setOf<String>()) }
+
+    // Auto-animate out any app that the user just uninstalled when returning to Brahmastra
+    val resumeCleanupScope = rememberCoroutineScope()
+    val shieldLifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    DisposableEffect(shieldLifecycleOwner, malwareScanResult) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                val curRes = malwareScanResult ?: return@LifecycleEventObserver
+                val uninstalled = curRes.threats.map { it.packageName }.filter { pkg ->
+                    try {
+                        context.packageManager.getPackageInfo(pkg, 0)
+                        false
+                    } catch (_: Exception) {
+                        true
+                    }
+                }
+                if (uninstalled.isNotEmpty()) {
+                    removingThreatPkgs = removingThreatPkgs + uninstalled
+                    resumeCleanupScope.launch {
+                        kotlinx.coroutines.delay(280)
+                        malwareScanResult = malwareScanResult?.let { latest ->
+                            latest.copy(threats = latest.threats.filterNot { it.packageName in uninstalled })
+                        }
+                        removingThreatPkgs = removingThreatPkgs - uninstalled.toSet()
+                    }
+                }
+            }
+        }
+        shieldLifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { shieldLifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     var isSyncingRules by remember { mutableStateOf(false) }
     var rulesInfo by remember { mutableStateOf(com.jyotipriyo.brahmastra.services.ThreatIntelManager.getRules(context)) }
     var screenShieldOn by remember { mutableStateOf(prefs.getBoolean("screen_privacy_shield_on", true)) }
@@ -1693,6 +1814,7 @@ fun ShieldTab(theme: AppThemePreset) {
                                         scanProgressCurrent = 0
                                         scanProgressTotal = 0
                                         scanCurrentApp = "Initializing scanner..."
+                                        removingThreatPkgs = emptySet()
                                         val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
                                         uiScope.launch {
                                             val result = withContext(Dispatchers.IO) {
@@ -1834,6 +1956,11 @@ fun ShieldTab(theme: AppThemePreset) {
                                 Spacer(modifier = Modifier.height(8.dp))
                                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     res.threats.forEach { threat ->
+                                        key(threat.packageName) {
+                                            AnimatedVisibility(
+                                                visible = threat.packageName !in removingThreatPkgs,
+                                                exit = shrinkVertically(animationSpec = tween(260)) + fadeOut(animationSpec = tween(220))
+                                            ) {
                                         Column(
                                             modifier = Modifier
                                                 .fillMaxWidth()
@@ -1922,6 +2049,9 @@ fun ShieldTab(theme: AppThemePreset) {
                                                         Text("VT Hash", color = theme.accent, fontSize = 11.5.sp)
                                                     }
                                                 }
+                                            }
+                                        }
+                                    
                                             }
                                         }
                                     }
@@ -2373,7 +2503,7 @@ fun ShieldTab(theme: AppThemePreset) {
                             colors = ButtonDefaults.buttonColors(containerColor = theme.accent, contentColor = theme.bg),
                             shape = RoundedCornerShape(10.dp)
                         ) {
-                            Text(if (auditReport == null) "Run Offline Security Audit" else "Re-Scan Device", fontWeight = FontWeight.Bold)
+                            Text(if (auditReport == null) "Run Device Security Audit" else "Re-Scan Device", fontWeight = FontWeight.Bold)
                         }
 
                         auditReport?.let { rep ->
@@ -2764,73 +2894,405 @@ fun WhatsAppStyleContactPickerDialog(
 @Composable
 fun ToolsTab(theme: AppThemePreset) {
     val context = LocalContext.current
-    val tools = listOf(
-        Triple("Offline PDF Toolkit", "Image to PDF & Page Extractor", Icons.Default.Edit),
-        Triple("1-Tap Cache Cleaner", "Quickly free up app junk storage", Icons.Default.Delete),
-        Triple("Photo EXIF Stripper", "Remove GPS & device info before sharing", Icons.Default.Lock),
-        Triple("Auto-Clear Clipboard", "Wipe copied OTP/passwords after 30s", Icons.Default.Refresh),
-        Triple("Privacy Screen Shade", "Anti-shoulder-surfing dark filter", Icons.Default.Warning),
-        Triple("Study Pomodoro Timer", "25-min deep focus lock overlay", Icons.Default.PlayArrow)
-    )
+    val uiScope = rememberCoroutineScope()
+
+    // 1. PDF Toolkit state
+    var pdfStatus by remember { mutableStateOf("") }
+    var isBuildingPdf by remember { mutableStateOf(false) }
+    val pdfPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
+        if (uris.isNotEmpty()) {
+            isBuildingPdf = true
+            pdfStatus = "Creating PDF from ${uris.size} image(s)..."
+            uiScope.launch {
+                val res = withContext(Dispatchers.IO) {
+                    com.jyotipriyo.brahmastra.services.PrivacyToolsHelper.imagesToPdf(context, uris)
+                }
+                isBuildingPdf = false
+                res.onSuccess { name ->
+                    pdfStatus = "✓ Saved in Downloads: $name"
+                    Toast.makeText(context, "PDF saved: $name", Toast.LENGTH_LONG).show()
+                }.onFailure { err ->
+                    pdfStatus = "Error: ${err.message}"
+                }
+            }
+        }
+    }
+
+    // 2. EXIF Stripper state
+    var exifStatus by remember { mutableStateOf("") }
+    var lastCleanPhotoUri by remember { mutableStateOf<Uri?>(null) }
+    val exifPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            exifStatus = "Stripping GPS & device metadata..."
+            uiScope.launch {
+                val res = withContext(Dispatchers.IO) {
+                    com.jyotipriyo.brahmastra.services.PrivacyToolsHelper.stripExifFromImage(context, uri)
+                }
+                res.onSuccess { (name, savedUri) ->
+                    lastCleanPhotoUri = savedUri
+                    exifStatus = "✓ Metadata wiped! Saved: Pictures/Brahmastra_Clean/$name"
+                    Toast.makeText(context, "EXIF stripped cleanly!", Toast.LENGTH_SHORT).show()
+                }.onFailure { err ->
+                    exifStatus = "Error: ${err.message}"
+                }
+            }
+        }
+    }
+
+    // 3. Auto-Clear Clipboard timer state
+    var clipCountdown by remember { mutableStateOf(0) }
+    LaunchedEffect(clipCountdown) {
+        if (clipCountdown > 0) {
+            kotlinx.coroutines.delay(1000)
+            if (clipCountdown == 1) {
+                com.jyotipriyo.brahmastra.services.PrivacyToolsHelper.wipeClipboard(context)
+                Toast.makeText(context, "Clipboard auto-wiped!", Toast.LENGTH_SHORT).show()
+            }
+            clipCountdown -= 1
+        }
+    }
+
+    // 4. Privacy Screen Shade state
+    var shadeOn by remember { mutableStateOf(com.jyotipriyo.brahmastra.services.PrivacyShadeOverlay.isActive) }
+    var shadeLevel by remember { mutableStateOf(0.55f) }
+
+    // 5. Study Pomodoro Timer state
+    var pomoDurationMin by remember { mutableStateOf(25) }
+    var pomoSecondsLeft by remember { mutableStateOf(25 * 60) }
+    var pomoRunning by remember { mutableStateOf(false) }
+
+    LaunchedEffect(pomoRunning, pomoSecondsLeft) {
+        if (pomoRunning && pomoSecondsLeft > 0) {
+            kotlinx.coroutines.delay(1000)
+            pomoSecondsLeft -= 1
+        } else if (pomoRunning && pomoSecondsLeft == 0) {
+            pomoRunning = false
+            Toast.makeText(context, "Pomodoro Session Complete! Take a break.", Toast.LENGTH_LONG).show()
+            try {
+                val vib = context.getSystemService(Context.VIBRATOR_SERVICE) as? android.os.Vibrator
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                    vib?.vibrate(android.os.VibrationEffect.createOneShot(400, android.os.VibrationEffect.DEFAULT_AMPLITUDE))
+                }
+            } catch (_: Exception) {}
+        }
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        items(tools.size) { idx ->
-            val (title, desc, icon) = tools[idx]
+        // Tool 1: Image to PDF Toolkit
+        item {
             Card(
-                modifier = Modifier.fillMaxWidth().clickable {
-                    Toast.makeText(context, "$title — Coming in Step 3", Toast.LENGTH_SHORT).show()
-                },
                 colors = CardDefaults.cardColors(containerColor = theme.surface),
                 border = BorderStroke(1.dp, Color.White.copy(alpha = 0.06f)),
                 shape = RoundedCornerShape(16.dp)
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(42.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(theme.accentSoft),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(icon, contentDescription = null, tint = theme.accent)
+                Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)).background(theme.accentSoft),
+                            contentAlignment = Alignment.Center
+                        ) { Icon(Icons.Default.Edit, contentDescription = null, tint = theme.accent) }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Image to PDF Toolkit", color = theme.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                            Text("Combine photos into an offline PDF in Downloads", color = theme.textSecondary, fontSize = 12.sp)
+                        }
                     }
-                    Spacer(modifier = Modifier.width(14.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(title, color = theme.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-                        Text(desc, color = theme.textSecondary, fontSize = 12.sp)
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Button(
+                        onClick = { if (!isBuildingPdf) pdfPicker.launch("image/*") },
+                        enabled = !isBuildingPdf,
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(containerColor = theme.accent, contentColor = theme.bg),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Text(if (isBuildingPdf) "Building PDF..." else "Pick Images & Create PDF", fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
+                    }
+                    if (pdfStatus.isNotBlank()) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(pdfStatus, color = if (pdfStatus.startsWith("✓")) Color(0xFF22C55E) else theme.textSecondary, fontSize = 11.5.sp)
+                    }
+                }
+            }
+        }
+
+        // Tool 2: Photo EXIF Stripper
+        item {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = theme.surface),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.06f)),
+                shape = RoundedCornerShape(16.dp)
+            ) {
+                Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)).background(theme.accentSoft),
+                            contentAlignment = Alignment.Center
+                        ) { Icon(Icons.Default.Lock, contentDescription = null, tint = theme.accent) }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Photo EXIF Stripper", color = theme.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                            Text("Wipe hidden GPS location & camera info before sharing", color = theme.textSecondary, fontSize = 12.sp)
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        Button(
+                            onClick = { exifPicker.launch("image/*") },
+                            modifier = Modifier.weight(1f),
+                            colors = ButtonDefaults.buttonColors(containerColor = theme.accent, contentColor = theme.bg),
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Text("Select & Clean Photo", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                        }
+                        if (lastCleanPhotoUri != null) {
+                            OutlinedButton(
+                                onClick = {
+                                    val share = Intent(Intent.ACTION_SEND).apply {
+                                        type = "image/jpeg"
+                                        putExtra(Intent.EXTRA_STREAM, lastCleanPhotoUri)
+                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    }
+                                    context.startActivity(Intent.createChooser(share, "Share Clean Photo"))
+                                },
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, theme.accent.copy(alpha = 0.5f))
+                            ) {
+                                Text("Share", color = theme.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                    if (exifStatus.isNotBlank()) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(exifStatus, color = if (exifStatus.startsWith("✓")) Color(0xFF22C55E) else theme.textSecondary, fontSize = 11.5.sp)
+                    }
+                }
+            }
+        }
+
+        // Tool 3: Auto-Clear Clipboard
+        item {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = theme.surface),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.06f)),
+                shape = RoundedCornerShape(16.dp)
+            ) {
+                Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)).background(theme.accentSoft),
+                            contentAlignment = Alignment.Center
+                        ) { Icon(Icons.Default.Refresh, contentDescription = null, tint = theme.accent) }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Auto-Clear Clipboard", color = theme.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                            Text("Wipe copied OTPs & passwords immediately or in 30s", color = theme.textSecondary, fontSize = 12.sp)
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        Button(
+                            onClick = {
+                                clipCountdown = 0
+                                com.jyotipriyo.brahmastra.services.PrivacyToolsHelper.wipeClipboard(context)
+                                Toast.makeText(context, "Clipboard wiped now!", Toast.LENGTH_SHORT).show()
+                            },
+                            modifier = Modifier.weight(1f),
+                            colors = ButtonDefaults.buttonColors(containerColor = theme.accent, contentColor = theme.bg),
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Text("Wipe Now", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                        }
+                        OutlinedButton(
+                            onClick = { clipCountdown = 30 },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, theme.accent.copy(alpha = 0.5f))
+                        ) {
+                            Text(
+                                if (clipCountdown > 0) "Wiping in ${clipCountdown}s" else "Auto-Wipe 30s",
+                                color = theme.accent,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Tool 4: Privacy Screen Shade (Anti-Shoulder-Surfing Filter)
+        item {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = theme.surface),
+                border = BorderStroke(1.dp, if (shadeOn) theme.accent.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.06f)),
+                shape = RoundedCornerShape(16.dp)
+            ) {
+                Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)).background(theme.accentSoft),
+                            contentAlignment = Alignment.Center
+                        ) { Icon(Icons.Default.Warning, contentDescription = null, tint = theme.accent) }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Privacy Screen Shade", color = theme.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                            Text("Anti-shoulder-surfing dark filter across all apps", color = theme.textSecondary, fontSize = 12.sp)
+                        }
+                        Switch(
+                            checked = shadeOn,
+                            onCheckedChange = { enable ->
+                                val ok = com.jyotipriyo.brahmastra.services.PrivacyShadeOverlay.setShade(context, enable, shadeLevel)
+                                if (ok) {
+                                    shadeOn = enable
+                                } else {
+                                    Toast.makeText(context, "Allow Overlay permission first", Toast.LENGTH_SHORT).show()
+                                    context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}")))
+                                }
+                            },
+                            colors = SwitchDefaults.colors(checkedThumbColor = theme.bg, checkedTrackColor = theme.accent)
+                        )
+                    }
+                    AnimatedVisibility(visible = shadeOn) {
+                        Column(modifier = Modifier.padding(top = 8.dp)) {
+                            Text("Shade Darkness: ${(shadeLevel * 100).toInt()}%", color = theme.textSecondary, fontSize = 11.5.sp)
+                            Slider(
+                                value = shadeLevel,
+                                onValueChange = {
+                                    shadeLevel = it
+                                    com.jyotipriyo.brahmastra.services.PrivacyShadeOverlay.setShade(context, true, it)
+                                },
+                                valueRange = 0.25f..0.80f,
+                                colors = SliderDefaults.colors(thumbColor = theme.accent, activeTrackColor = theme.accent)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Tool 5: 1-Tap Cache Cleaner & Storage Manager
+        item {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = theme.surface),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.06f)),
+                shape = RoundedCornerShape(16.dp)
+            ) {
+                Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)).background(theme.accentSoft),
+                            contentAlignment = Alignment.Center
+                        ) { Icon(Icons.Default.Delete, contentDescription = null, tint = theme.accent) }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("1-Tap Cache & Junk Cleaner", color = theme.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                            Text("Clear local cache & open Android storage cleaner", color = theme.textSecondary, fontSize = 12.sp)
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        Button(
+                            onClick = {
+                                val freedKb = com.jyotipriyo.brahmastra.services.PrivacyToolsHelper.clearAppCacheKb(context)
+                                Toast.makeText(context, "Cleared $freedKb KB local cache", Toast.LENGTH_SHORT).show()
+                            },
+                            modifier = Modifier.weight(1f),
+                            colors = ButtonDefaults.buttonColors(containerColor = theme.accent, contentColor = theme.bg),
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Text("Clear Cache", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                try {
+                                    context.startActivity(Intent(Settings.ACTION_INTERNAL_STORAGE_SETTINGS))
+                                } catch (_: Exception) {
+                                    context.startActivity(Intent(Settings.ACTION_SETTINGS))
+                                }
+                            },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, theme.accent.copy(alpha = 0.5f))
+                        ) {
+                            Text("System Storage", color = theme.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        }
+
+        // Tool 6: Study Pomodoro Timer
+        item {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = theme.surface),
+                border = BorderStroke(1.dp, if (pomoRunning) theme.accent.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.06f)),
+                shape = RoundedCornerShape(16.dp)
+            ) {
+                Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier.size(40.dp).clip(RoundedCornerShape(10.dp)).background(theme.accentSoft),
+                            contentAlignment = Alignment.Center
+                        ) { Icon(Icons.Default.PlayArrow, contentDescription = null, tint = theme.accent) }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Study Pomodoro Timer", color = theme.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                            Text("Distraction-free deep focus countdown", color = theme.textSecondary, fontSize = 12.sp)
+                        }
+                        val mins = pomoSecondsLeft / 60
+                        val secs = pomoSecondsLeft % 60
+                        Text(
+                            "%02d:%02d".format(mins, secs),
+                            color = theme.accent,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 20.sp
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        listOf(25 to "25m Focus", 50 to "50m Deep", 5 to "5m Break").forEach { (minsOpt, lbl) ->
+                            val selected = pomoDurationMin == minsOpt
+                            OutlinedButton(
+                                onClick = {
+                                    pomoRunning = false
+                                    pomoDurationMin = minsOpt
+                                    pomoSecondsLeft = minsOpt * 60
+                                },
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(8.dp),
+                                border = BorderStroke(1.dp, if (selected) theme.accent else theme.textSecondary.copy(alpha = 0.3f))
+                            ) {
+                                Text(lbl, color = if (selected) theme.accent else theme.textSecondary, fontSize = 11.sp, maxLines = 1)
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        Button(
+                            onClick = { pomoRunning = !pomoRunning },
+                            modifier = Modifier.weight(1f),
+                            colors = ButtonDefaults.buttonColors(containerColor = theme.accent, contentColor = theme.bg),
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Text(if (pomoRunning) "Pause" else "Start Focus", fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                pomoRunning = false
+                                pomoSecondsLeft = pomoDurationMin * 60
+                            },
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, theme.accent.copy(alpha = 0.5f))
+                        ) {
+                            Text("Reset", color = theme.accent, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
             }
         }
     }
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 

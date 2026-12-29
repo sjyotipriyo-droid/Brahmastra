@@ -462,7 +462,7 @@ class SecurityShieldService : Service() {
         return NotificationCompat.Builder(this, FG_CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_lock_idle_lock)
             .setContentTitle("Brahmastra Shield • $statusText")
-            .setContentText("100% Offline Active Protection")
+            .setContentText("Privacy-First Active Protection")
             .setOngoing(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setContentIntent(pi)
@@ -526,3 +526,4 @@ class SecurityShieldService : Service() {
         broadcastSync()
     }
 }
+
