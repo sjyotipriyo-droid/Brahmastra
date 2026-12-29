@@ -5,3 +5,9 @@ local.properties
 .idea/
 .vscode/
 *.iml
+
+# Release Signing Secrets (NEVER commit)
+*.jks
+*.keystore
+keystore.properties
+
