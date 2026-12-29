@@ -52,6 +52,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
@@ -65,11 +66,14 @@ data class PhoneContactItem(
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Security Hardening: Block silent screen-recorders & tapjacking overlays
-        window.setFlags(
-            android.view.WindowManager.LayoutParams.FLAG_SECURE,
-            android.view.WindowManager.LayoutParams.FLAG_SECURE
-        )
+        // Security Hardening: Block silent screen-recorders & tapjacking overlays (toggleable in Shield tab)
+        val shieldPrefs = getSharedPreferences("brahmastra_prefs", Context.MODE_PRIVATE)
+        if (shieldPrefs.getBoolean("screen_privacy_shield_on", true)) {
+            window.setFlags(
+                android.view.WindowManager.LayoutParams.FLAG_SECURE,
+                android.view.WindowManager.LayoutParams.FLAG_SECURE
+            )
+        }
         window.decorView.filterTouchesWhenObscured = true
         setContent {
             BrahmastraRootApp()
@@ -447,8 +451,8 @@ fun HomeTab(theme: AppThemePreset) {
                         Icon(Icons.Default.Lock, contentDescription = null, tint = theme.accent, modifier = Modifier.size(28.dp))
                         Spacer(modifier = Modifier.width(12.dp))
                         Column {
-                            Text("100% Offline Verified", color = theme.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                            Text("Zero INTERNET permission • 0 Bytes sent", color = theme.textSecondary, fontSize = 12.sp)
+                            Text("Privacy-First Threat Shield", color = theme.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                            Text("HTTPS Rule Sync Only • Zero Telemetry • No File Uploads", color = theme.textSecondary, fontSize = 12.sp)
                         }
                     }
                 }
@@ -1499,6 +1503,11 @@ fun ShieldTab(theme: AppThemePreset) {
     // Real-Time Malware & RAT Defender state
     var realtimeInstallGuard by remember { mutableStateOf(prefs.getBoolean("realtime_install_guard_on", true)) }
     var malwareScanResult by remember { mutableStateOf<com.jyotipriyo.brahmastra.services.MalwareScanResult?>(null) }
+    var isScanningMalware by remember { mutableStateOf(false) }
+    var isSyncingRules by remember { mutableStateOf(false) }
+    var rulesInfo by remember { mutableStateOf(com.jyotipriyo.brahmastra.services.ThreatIntelManager.getRules(context)) }
+    var screenShieldOn by remember { mutableStateOf(prefs.getBoolean("screen_privacy_shield_on", true)) }
+    val uiScope = rememberCoroutineScope()
 
     // Anti-AI Spyware Audit state
     var auditReport by remember { mutableStateOf<com.jyotipriyo.brahmastra.services.SecurityAuditReport?>(null) }
@@ -1646,19 +1655,67 @@ fun ShieldTab(theme: AppThemePreset) {
                             )
                         }
 
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            "Threat DB v${rulesInfo.version} (${rulesInfo.updated}) • ${rulesInfo.badDomains.size} domains • DEX + Cert-Pinning",
+                            color = theme.accent,
+                            fontSize = 11.sp
+                        )
                         Spacer(modifier = Modifier.height(10.dp))
-                        Button(
-                            onClick = {
-                                malwareScanResult = com.jyotipriyo.brahmastra.services.MalwareScannerEngine.scanAllInstalledApps(context)
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = ButtonDefaults.buttonColors(containerColor = theme.accent, contentColor = theme.bg),
-                            shape = RoundedCornerShape(10.dp)
-                        ) {
-                            Text(
-                                if (malwareScanResult == null) "Deep Scan Installed & Hidden Apps" else "Re-Scan All Apps",
-                                fontWeight = FontWeight.Bold
-                            )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            Button(
+                                onClick = {
+                                    if (!isScanningMalware) {
+                                        isScanningMalware = true
+                                        uiScope.launch {
+                                            val result = withContext(Dispatchers.IO) {
+                                                com.jyotipriyo.brahmastra.services.MalwareScannerEngine.scanAllInstalledApps(context)
+                                            }
+                                            malwareScanResult = result
+                                            isScanningMalware = false
+                                        }
+                                    }
+                                },
+                                enabled = !isScanningMalware,
+                                modifier = Modifier.weight(1f),
+                                colors = ButtonDefaults.buttonColors(containerColor = theme.accent, contentColor = theme.bg),
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Text(
+                                    if (isScanningMalware) "Scanning DEX..." else "Deep Scan Apps",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 12.5.sp
+                                )
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    if (!isSyncingRules) {
+                                        isSyncingRules = true
+                                        uiScope.launch {
+                                            val res = withContext(Dispatchers.IO) {
+                                                com.jyotipriyo.brahmastra.services.ThreatIntelManager.syncRulesOnline(context)
+                                            }
+                                            isSyncingRules = false
+                                            res.onSuccess { updated ->
+                                                rulesInfo = updated
+                                                Toast.makeText(context, "Threat DB synced (v${updated.version})", Toast.LENGTH_SHORT).show()
+                                            }.onFailure { err ->
+                                                Toast.makeText(context, "Sync: ${err.message}", Toast.LENGTH_LONG).show()
+                                            }
+                                        }
+                                    }
+                                },
+                                enabled = !isSyncingRules,
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, theme.accent.copy(alpha = 0.55f))
+                            ) {
+                                Text(
+                                    if (isSyncingRules) "Syncing..." else "Sync Rules",
+                                    color = theme.accent,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 12.sp
+                                )
+                            }
                         }
 
                         malwareScanResult?.let { res ->
@@ -1743,18 +1800,39 @@ fun ShieldTab(theme: AppThemePreset) {
                                                 ) {
                                                     Text("Uninstall", fontWeight = FontWeight.Bold, fontSize = 12.sp)
                                                 }
-                                                OutlinedButton(
-                                                    onClick = {
-                                                        val infoIntent = Intent(
-                                                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                                            Uri.parse("package:${threat.packageName}")
-                                                        )
-                                                        context.startActivity(infoIntent)
-                                                    },
-                                                    shape = RoundedCornerShape(8.dp),
-                                                    border = BorderStroke(1.dp, theme.accent.copy(alpha = 0.5f))
-                                                ) {
-                                                    Text("App Info", color = theme.accent, fontSize = 12.sp)
+                                                if (!threat.isTampered && threat.certSha256.length == 64) {
+                                                    OutlinedButton(
+                                                        onClick = {
+                                                            com.jyotipriyo.brahmastra.services.ThreatIntelManager.pinTrustedApp(
+                                                                context, threat.packageName, threat.certSha256, threat.apkSha256
+                                                            )
+                                                            Toast.makeText(context, "Trusted via SHA-256 Cert Pinning", Toast.LENGTH_SHORT).show()
+                                                            uiScope.launch {
+                                                                malwareScanResult = withContext(Dispatchers.IO) {
+                                                                    com.jyotipriyo.brahmastra.services.MalwareScannerEngine.scanAllInstalledApps(context)
+                                                                }
+                                                            }
+                                                        },
+                                                        shape = RoundedCornerShape(8.dp),
+                                                        border = BorderStroke(1.dp, Color(0xFF22C55E).copy(alpha = 0.55f))
+                                                    ) {
+                                                        Text("Trust Pin", color = Color(0xFF22C55E), fontSize = 11.5.sp)
+                                                    }
+                                                }
+                                                if (threat.apkSha256.length == 64) {
+                                                    OutlinedButton(
+                                                        onClick = {
+                                                            val vtIntent = Intent(
+                                                                Intent.ACTION_VIEW,
+                                                                Uri.parse("https://www.virustotal.com/gui/file/${threat.apkSha256}")
+                                                            )
+                                                            context.startActivity(vtIntent)
+                                                        },
+                                                        shape = RoundedCornerShape(8.dp),
+                                                        border = BorderStroke(1.dp, theme.accent.copy(alpha = 0.5f))
+                                                    ) {
+                                                        Text("VT Hash", color = theme.accent, fontSize = 11.5.sp)
+                                                    }
                                                 }
                                             }
                                         }
@@ -1762,6 +1840,42 @@ fun ShieldTab(theme: AppThemePreset) {
                                 }
                             }
                         }
+                    }
+                }
+            }
+
+            // Screen Privacy Shield Toggle (FLAG_SECURE)
+            item {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = theme.surface),
+                    border = BorderStroke(1.dp, if (screenShieldOn) theme.accent.copy(alpha = 0.4f) else Color.White.copy(alpha = 0.06f)),
+                    shape = RoundedCornerShape(16.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Screen Privacy Shield", color = theme.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                            Text("Blocks screenshots & silent screen-recorder spyware", color = theme.textSecondary, fontSize = 12.sp)
+                        }
+                        Switch(
+                            checked = screenShieldOn,
+                            onCheckedChange = { turnOn ->
+                                screenShieldOn = turnOn
+                                prefs.edit().putBoolean("screen_privacy_shield_on", turnOn).apply()
+                                val win = (context as? android.app.Activity)?.window
+                                if (turnOn) {
+                                    win?.setFlags(
+                                        android.view.WindowManager.LayoutParams.FLAG_SECURE,
+                                        android.view.WindowManager.LayoutParams.FLAG_SECURE
+                                    )
+                                } else {
+                                    win?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+                                }
+                            },
+                            colors = SwitchDefaults.colors(checkedThumbColor = theme.bg, checkedTrackColor = theme.accent)
+                        )
                     }
                 }
             }
@@ -2323,6 +2437,8 @@ fun ToolsTab(theme: AppThemePreset) {
         }
     }
 }
+
+
 
 
 

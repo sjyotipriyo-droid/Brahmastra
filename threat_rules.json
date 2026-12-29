@@ -1,0 +1,15 @@
+﻿{
+  "version": 1,
+  "updated": "2026-12-29",
+  "badDomains": [
+    "bit.ly", "tinyurl.com", "ngrok.io", "ngrok-free.app",
+    "cutt.ly", "rb.gy", "is.gd", "t.ly", "free-gift",
+    ".xyz", ".top", ".tk", ".ml", ".ga", ".cf", ".gq", ".icu"
+  ],
+  "scamKeywords": [
+    "kyc", "account blocked", "urgent", "lottery", "verify pan",
+    "apk", "reward", "aadhaar update", "pan suspended", "electricity bill",
+    "claim prize", "bank suspended", "pm kisan apk"
+  ],
+  "maliciousHashes": []
+}

@@ -381,12 +381,22 @@ class BrahmastraNotificationService : NotificationListenerService() {
         }
     }
 
+    private val rawIpUrlRegex = Regex("""https?://\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}""")
+    private val atSpoofUrlRegex = Regex("""https?://[^/\s]+@[^/\s]+""")
+
     private fun isSuspiciousPhishing(text: String): Boolean {
         if (!urlRegex.containsMatchIn(text)) return false
         val lower = text.lowercase()
-        val badDomains = listOf("bit.ly", "tinyurl", "ngrok", ".xyz", ".top", ".tk", ".ml", "free-gift", "cutt.ly", "rb.gy")
-        val scamWords = listOf("kyc", "account blocked", "urgent", "lottery", "verify pan", "apk", "reward")
-        return badDomains.any { lower.contains(it) } || scamWords.count { lower.contains(it) } >= 2
+
+        // Structural AI-Phishing Signals (catches fluent AI scams even without classic keywords)
+        if (lower.contains("xn--")) return true // Punycode / Homograph fake domain
+        if (rawIpUrlRegex.containsMatchIn(lower)) return true // Direct IP phishing server
+        if (atSpoofUrlRegex.containsMatchIn(lower)) return true // Credential/URL @ spoofing
+        if (lower.contains(".apk")) return true // Direct APK dropper link in chat
+
+        val rules = ThreatIntelManager.getRules(applicationContext)
+        return rules.badDomains.any { lower.contains(it) } ||
+            rules.scamKeywords.count { lower.contains(it) } >= 2
     }
 
     private fun copyToClipboard(label: String, text: String) {
@@ -473,5 +483,6 @@ class BrahmastraNotificationService : NotificationListenerService() {
         scope.cancel()
     }
 }
+
 
 
