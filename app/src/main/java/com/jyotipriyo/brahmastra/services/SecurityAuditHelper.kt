@@ -157,7 +157,95 @@ object SecurityAuditHelper {
             )
         }
 
-        // 5. Brahmastra Privacy-First Integrity
+        // 5. OS Security Patch Age Check (CVE / Zero-Day Exposure)
+        try {
+            val patchStr = android.os.Build.VERSION.SECURITY_PATCH
+            val sdf = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+            val patchDate = sdf.parse(patchStr)
+            if (patchDate != null) {
+                val daysOld = ((System.currentTimeMillis() - patchDate.time) / (1000L * 60L * 60L * 24L)).coerceAtLeast(0L)
+                if (daysOld <= 120L) {
+                    items.add(
+                        AuditCheckItem(
+                            title = "OS Security Patch Level",
+                            detail = "Up to date ( • d old)",
+                            isSafe = true
+                        )
+                    )
+                } else {
+                    score -= 15
+                    items.add(
+                        AuditCheckItem(
+                            title = "Outdated OS Security Patch (d old)",
+                            detail = "Security patch  is over 4 months old (CVE risk). Check System Updates.",
+                            isSafe = false,
+                            actionSettings = Settings.ACTION_SETTINGS
+                        )
+                    )
+                }
+            }
+        } catch (_: Exception) {}
+
+        // 6. Private DNS (Encrypted DoT) Check
+        val dnsMode = try {
+            Settings.Global.getString(context.contentResolver, "private_dns_mode")
+        } catch (_: Exception) { null }
+        val dnsHost = try {
+            Settings.Global.getString(context.contentResolver, "private_dns_specifier")
+        } catch (_: Exception) { null }
+
+        if (dnsMode.equals("off", ignoreCase = true)) {
+            score -= 10
+            items.add(
+                AuditCheckItem(
+                    title = "Private DNS is OFF",
+                    detail = "Unencrypted DNS is vulnerable to spoofing. Set Private DNS (e.g., dns.quad9.net).",
+                    isSafe = false,
+                    actionSettings = Settings.ACTION_WIRELESS_SETTINGS
+                )
+            )
+        } else {
+            val dnsDetail = if (dnsMode.equals("hostname", ignoreCase = true) && !dnsHost.isNullOrBlank()) {
+                "Strict Encrypted DNS active ()"
+            } else {
+                "Automatic Encrypted DNS active"
+            }
+            items.add(
+                AuditCheckItem(
+                    title = "Private DNS Protection",
+                    detail = dnsDetail,
+                    isSafe = true
+                )
+            )
+        }
+
+        // 7. Hidden HTTP Proxy / MITM Hijack Check
+        val activeProxyHost = try {
+            val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
+            cm?.defaultProxy?.host ?: System.getProperty("http.proxyHost")
+        } catch (_: Exception) { null }
+
+        if (activeProxyHost.isNullOrBlank()) {
+            items.add(
+                AuditCheckItem(
+                    title = "Network Proxy Hijack Check",
+                    detail = "Clean — No hidden HTTP proxy intercepting network traffic",
+                    isSafe = true
+                )
+            )
+        } else {
+            score -= 20
+            items.add(
+                AuditCheckItem(
+                    title = "Active Network Proxy Detected",
+                    detail = "Traffic is routed via proxy (). Check Wi-Fi settings if unexpected!",
+                    isSafe = false,
+                    actionSettings = Settings.ACTION_WIFI_SETTINGS
+                )
+            )
+        }
+
+        // 8. Brahmastra Privacy-First Integrity
         items.add(
             AuditCheckItem(
                 title = "Brahmastra Hardening Integrity",
@@ -169,4 +257,5 @@ object SecurityAuditHelper {
         return SecurityAuditReport(score = score.coerceIn(0, 100), items = items)
     }
 }
+
 

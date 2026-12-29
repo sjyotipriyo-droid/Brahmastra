@@ -204,7 +204,7 @@ fun BrahmastraMainShell(
                         Spacer(modifier = Modifier.width(10.dp))
                         Column {
                             Text("Brahmastra", fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                            Text("Zero-Internet Engine", fontSize = 11.sp, color = theme.accent)
+                            Text("Privacy-First Threat Engine", fontSize = 11.sp, color = theme.accent)
                         }
                     }
                 },
@@ -2157,6 +2157,66 @@ fun ShieldTab(theme: AppThemePreset) {
                 }
             }
 
+            // 1-Tap OS Hardening Shortcuts (Unknown Apps, Private DNS, SIM PIN & Theft Lock)
+            item {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = theme.surface),
+                    border = BorderStroke(1.dp, theme.accent.copy(alpha = 0.25f)),
+                    shape = RoundedCornerShape(16.dp)
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+                        Text("OS Hardening Shortcuts", color = theme.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                        Text("1-tap access to lock down Android's top attack vectors", color = theme.textSecondary, fontSize = 12.sp)
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            OutlinedButton(
+                                onClick = {
+                                    try {
+                                        context.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES))
+                                    } catch (_: Exception) {
+                                        context.startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS))
+                                    }
+                                },
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, theme.accent.copy(alpha = 0.5f))
+                            ) {
+                                Text("Unknown Apps", color = theme.accent, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    try {
+                                        context.startActivity(Intent(Settings.ACTION_WIRELESS_SETTINGS))
+                                    } catch (_: Exception) {
+                                        context.startActivity(Intent(Settings.ACTION_SETTINGS))
+                                    }
+                                },
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, theme.accent.copy(alpha = 0.5f))
+                            ) {
+                                Text("Private DNS", color = theme.accent, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                        OutlinedButton(
+                            onClick = {
+                                try {
+                                    context.startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS))
+                                } catch (_: Exception) {
+                                    context.startActivity(Intent(Settings.ACTION_SETTINGS))
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, theme.accent.copy(alpha = 0.5f))
+                        ) {
+                            Text("SIM PIN, Theft Lock & Device Security", color = theme.accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+            }
+
             // Screen Privacy Shield Toggle (FLAG_SECURE)
             item {
                 Card(
@@ -2750,6 +2810,7 @@ fun ToolsTab(theme: AppThemePreset) {
         }
     }
 }
+
 
 
 
