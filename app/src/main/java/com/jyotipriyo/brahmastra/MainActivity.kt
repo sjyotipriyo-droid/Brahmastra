@@ -223,9 +223,8 @@ fun BrahmastraMainShell(
             NavigationBar(containerColor = theme.surface, tonalElevation = 0.dp) {
                 val tabs = listOf(
                     Triple("Home", Icons.Default.Home, 0),
-                    Triple("Auto-Reply", Icons.AutoMirrored.Filled.Send, 1),
-                    Triple("Shield", Icons.Default.Lock, 2),
-                    Triple("Tools", Icons.Default.Build, 3)
+                    Triple("Shield", Icons.Default.Lock, 1),
+                    Triple("Tools", Icons.Default.Build, 2)
                 )
                 tabs.forEach { (label, icon, index) ->
                     NavigationBarItem(
@@ -248,9 +247,8 @@ fun BrahmastraMainShell(
         Box(modifier = Modifier.padding(padding).fillMaxSize()) {
             when (selectedTab) {
                 0 -> HomeTab(theme)
-                1 -> AutoReplyTab(theme)
-                2 -> ShieldTab(theme)
-                3 -> ToolsTab(theme)
+                1 -> ShieldTab(theme)
+                2 -> ToolsTab(theme)
             }
         }
     }
@@ -685,6 +683,8 @@ fun HomeTab(theme: AppThemePreset) {
                     }
                 }
             }
+        
+            item { AutoReplyExpandableCard(theme) }
         }
 
         // Full-Screen In-Tab Custom Mode Editor (No Dialog clipping on Android 16)
@@ -1329,7 +1329,7 @@ fun CustomModeEditorOverlay(
     }
 }
 @Composable
-fun AutoReplyTab(theme: AppThemePreset) {
+fun AutoReplyExpandableCard(theme: AppThemePreset) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("brahmastra_prefs", Context.MODE_PRIVATE) }
 
@@ -1346,6 +1346,21 @@ fun AutoReplyTab(theme: AppThemePreset) {
     var ignoreGroups by remember { mutableStateOf(prefs.getBoolean("auto_reply_ignore_groups", true)) }
     var cooldown by remember { mutableStateOf(prefs.getString("auto_reply_cooldown", "15 min") ?: "15 min") }
 
+    // Keep toggle & message synced when user switches Working Mode
+    DisposableEffect(context) {
+        val syncReceiver = object : android.content.BroadcastReceiver() {
+            override fun onReceive(ctx: Context?, intent: Intent?) {
+                autoReplyOn = prefs.getBoolean("auto_reply_on", false)
+                replyText = prefs.getString("auto_reply_msg", replyText) ?: replyText
+            }
+        }
+        val filter = android.content.IntentFilter(com.jyotipriyo.brahmastra.services.FloatingToggleService.ACTION_STATE_SYNC)
+        ContextCompat.registerReceiver(context, syncReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        onDispose {
+            try { context.unregisterReceiver(syncReceiver) } catch (_: Exception) {}
+        }
+    }
+
     val availableApps = listOf("WhatsApp", "WA Business", "Instagram", "Telegram", "SMS", "Messenger")
     val templates = listOf(
         "In Class" to "Currently in class, will reply once I'm free.",
@@ -1356,130 +1371,127 @@ fun AutoReplyTab(theme: AppThemePreset) {
     val rules = listOf("Everyone", "Contacts Only")
     val cooldowns = listOf("5 min", "15 min", "30 min")
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize().padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+    Card(
+        colors = CardDefaults.cardColors(containerColor = theme.surface),
+        border = BorderStroke(1.dp, if (autoReplyOn) theme.accent.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.06f)),
+        shape = RoundedCornerShape(16.dp)
     ) {
-        item {
-            Card(colors = CardDefaults.cardColors(containerColor = theme.surface), shape = RoundedCornerShape(16.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Smart Auto-Reply (On-Device)", color = theme.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                        Text("Humanized 2s–10s delay • Zero cloud", color = theme.textSecondary, fontSize = 12.sp)
-                    }
-                    Switch(
-                        checked = autoReplyOn,
-                        onCheckedChange = {
-                            autoReplyOn = it
-                            prefs.edit().putBoolean("auto_reply_on", it).apply()
-                        },
-                        colors = SwitchDefaults.colors(checkedThumbColor = theme.bg, checkedTrackColor = theme.accent)
-                    )
+        Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Smart Auto-Reply (On-Device)", color = theme.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    Text("Humanized 2s–10s delay • Zero cloud", color = theme.textSecondary, fontSize = 12.sp)
                 }
+                Switch(
+                    checked = autoReplyOn,
+                    onCheckedChange = {
+                        autoReplyOn = it
+                        prefs.edit().putBoolean("auto_reply_on", it).apply()
+                    },
+                    colors = SwitchDefaults.colors(checkedThumbColor = theme.bg, checkedTrackColor = theme.accent)
+                )
             }
-        }
 
-        item {
             AnimatedVisibility(visible = autoReplyOn) {
-                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    // Target Apps Card
-                    Card(colors = CardDefaults.cardColors(containerColor = theme.surface), shape = RoundedCornerShape(16.dp)) {
-                        Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
-                            Text("Target Apps", color = theme.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                            Text("Choose which apps receive auto-replies", color = theme.textSecondary, fontSize = 12.sp)
-                            Spacer(modifier = Modifier.height(10.dp))
-                            SelectableChipGrid(
-                                items = availableApps,
-                                selectedItems = selectedApps,
-                                theme = theme,
-                                columns = 2
-                            ) { app ->
-                                val updated = if (selectedApps.contains(app)) selectedApps - app else selectedApps + app
-                                selectedApps = updated
-                                prefs.edit().putStringSet("auto_reply_apps", updated).apply()
-                            }
+                Column(
+                    modifier = Modifier.padding(top = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
+
+                    Column {
+                        Text("Target Apps", color = theme.textPrimary, fontWeight = FontWeight.Bold, fontSize = 13.5.sp)
+                        Text("Choose which apps receive auto-replies", color = theme.textSecondary, fontSize = 11.5.sp)
+                        Spacer(modifier = Modifier.height(8.dp))
+                        SelectableChipGrid(
+                            items = availableApps,
+                            selectedItems = selectedApps,
+                            theme = theme,
+                            columns = 2
+                        ) { app ->
+                            val updated = if (selectedApps.contains(app)) selectedApps - app else selectedApps + app
+                            selectedApps = updated
+                            prefs.edit().putStringSet("auto_reply_apps", updated).apply()
                         }
                     }
 
-                    // Quick Templates + Custom Message Card
-                    Card(colors = CardDefaults.cardColors(containerColor = theme.surface), shape = RoundedCornerShape(16.dp)) {
-                        Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
-                            Text("Quick Templates", color = theme.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                            Spacer(modifier = Modifier.height(8.dp))
-                            SelectableChipGrid(
-                                items = templates.map { it.first },
-                                selectedItems = emptySet(),
-                                theme = theme,
-                                columns = 2
-                            ) { label ->
-                                val msg = templates.firstOrNull { it.first == label }?.second ?: return@SelectableChipGrid
-                                replyText = msg
-                                prefs.edit().putString("auto_reply_msg", msg).apply()
-                            }
-                            Spacer(modifier = Modifier.height(12.dp))
-                            OutlinedTextField(
-                                value = replyText,
-                                onValueChange = {
-                                    replyText = it
-                                    prefs.edit().putString("auto_reply_msg", it).apply()
+                    HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
+
+                    Column {
+                        Text("Quick Templates", color = theme.textPrimary, fontWeight = FontWeight.Bold, fontSize = 13.5.sp)
+                        Spacer(modifier = Modifier.height(8.dp))
+                        SelectableChipGrid(
+                            items = templates.map { it.first },
+                            selectedItems = emptySet(),
+                            theme = theme,
+                            columns = 2
+                        ) { label ->
+                            val msg = templates.firstOrNull { it.first == label }?.second ?: return@SelectableChipGrid
+                            replyText = msg
+                            prefs.edit().putString("auto_reply_msg", msg).apply()
+                        }
+                        Spacer(modifier = Modifier.height(10.dp))
+                        OutlinedTextField(
+                            value = replyText,
+                            onValueChange = {
+                                replyText = it
+                                prefs.edit().putString("auto_reply_msg", it).apply()
+                            },
+                            label = { Text("Auto-Reply Message", color = theme.textSecondary) },
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = theme.accent,
+                                unfocusedBorderColor = theme.textSecondary.copy(alpha = 0.4f),
+                                focusedTextColor = theme.textPrimary,
+                                unfocusedTextColor = theme.textPrimary
+                            ),
+                            minLines = 2
+                        )
+                    }
+
+                    HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
+
+                    Column {
+                        Text("Reply Rules & Cooldown", color = theme.textPrimary, fontWeight = FontWeight.Bold, fontSize = 13.5.sp)
+                        Spacer(modifier = Modifier.height(8.dp))
+                        SelectableChipGrid(
+                            items = rules,
+                            selectedItems = setOf(replyRule),
+                            theme = theme,
+                            columns = 2
+                        ) { r ->
+                            replyRule = r
+                            prefs.edit().putString("auto_reply_rule", r).apply()
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("Ignore Group Chats", color = theme.textPrimary, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                            Switch(
+                                checked = ignoreGroups,
+                                onCheckedChange = {
+                                    ignoreGroups = it
+                                    prefs.edit().putBoolean("auto_reply_ignore_groups", it).apply()
                                 },
-                                label = { Text("Auto-Reply Message", color = theme.textSecondary) },
-                                modifier = Modifier.fillMaxWidth(),
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = theme.accent,
-                                    unfocusedBorderColor = theme.textSecondary.copy(alpha = 0.4f),
-                                    focusedTextColor = theme.textPrimary,
-                                    unfocusedTextColor = theme.textPrimary
-                                ),
-                                minLines = 2
+                                colors = SwitchDefaults.colors(checkedThumbColor = theme.bg, checkedTrackColor = theme.accent)
                             )
                         }
-                    }
-
-                    // Rules & Cooldown Card
-                    Card(colors = CardDefaults.cardColors(containerColor = theme.surface), shape = RoundedCornerShape(16.dp)) {
-                        Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
-                            Text("Reply Rules & Cooldown", color = theme.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                            Spacer(modifier = Modifier.height(10.dp))
-                            SelectableChipGrid(
-                                items = rules,
-                                selectedItems = setOf(replyRule),
-                                theme = theme,
-                                columns = 2
-                            ) { r ->
-                                replyRule = r
-                                prefs.edit().putString("auto_reply_rule", r).apply()
-                            }
-                            Spacer(modifier = Modifier.height(10.dp))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text("Ignore Group Chats", color = theme.textPrimary, fontSize = 13.sp, modifier = Modifier.weight(1f))
-                                Switch(
-                                    checked = ignoreGroups,
-                                    onCheckedChange = {
-                                        ignoreGroups = it
-                                        prefs.edit().putBoolean("auto_reply_ignore_groups", it).apply()
-                                    },
-                                    colors = SwitchDefaults.colors(checkedThumbColor = theme.bg, checkedTrackColor = theme.accent)
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Text("Cooldown per contact (avoid spam)", color = theme.textSecondary, fontSize = 12.sp)
-                            Spacer(modifier = Modifier.height(8.dp))
-                            SelectableChipGrid(
-                                items = cooldowns,
-                                selectedItems = setOf(cooldown),
-                                theme = theme,
-                                columns = 3
-                            ) { c ->
-                                cooldown = c
-                                prefs.edit().putString("auto_reply_cooldown", c).apply()
-                            }
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text("Cooldown per contact (avoid spam)", color = theme.textSecondary, fontSize = 11.5.sp)
+                        Spacer(modifier = Modifier.height(6.dp))
+                        SelectableChipGrid(
+                            items = cooldowns,
+                            selectedItems = setOf(cooldown),
+                            theme = theme,
+                            columns = 3
+                        ) { c ->
+                            cooldown = c
+                            prefs.edit().putString("auto_reply_cooldown", c).apply()
                         }
                     }
                 }
@@ -1487,7 +1499,6 @@ fun AutoReplyTab(theme: AppThemePreset) {
         }
     }
 }
-
 @Composable
 fun ShieldTab(theme: AppThemePreset) {
     val context = LocalContext.current
@@ -1504,6 +1515,9 @@ fun ShieldTab(theme: AppThemePreset) {
     var realtimeInstallGuard by remember { mutableStateOf(prefs.getBoolean("realtime_install_guard_on", true)) }
     var malwareScanResult by remember { mutableStateOf<com.jyotipriyo.brahmastra.services.MalwareScanResult?>(null) }
     var isScanningMalware by remember { mutableStateOf(false) }
+    var scanProgressCurrent by remember { mutableStateOf(0) }
+    var scanProgressTotal by remember { mutableStateOf(0) }
+    var scanCurrentApp by remember { mutableStateOf("") }
     var isSyncingRules by remember { mutableStateOf(false) }
     var rulesInfo by remember { mutableStateOf(com.jyotipriyo.brahmastra.services.ThreatIntelManager.getRules(context)) }
     var screenShieldOn by remember { mutableStateOf(prefs.getBoolean("screen_privacy_shield_on", true)) }
@@ -1667,9 +1681,19 @@ fun ShieldTab(theme: AppThemePreset) {
                                 onClick = {
                                     if (!isScanningMalware) {
                                         isScanningMalware = true
+                                        scanProgressCurrent = 0
+                                        scanProgressTotal = 0
+                                        scanCurrentApp = "Initializing scanner..."
+                                        val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
                                         uiScope.launch {
                                             val result = withContext(Dispatchers.IO) {
-                                                com.jyotipriyo.brahmastra.services.MalwareScannerEngine.scanAllInstalledApps(context)
+                                                com.jyotipriyo.brahmastra.services.MalwareScannerEngine.scanAllInstalledApps(context) { cur, tot, appLabel ->
+                                                    mainHandler.post {
+                                                        scanProgressCurrent = cur
+                                                        scanProgressTotal = tot
+                                                        scanCurrentApp = appLabel
+                                                    }
+                                                }
                                             }
                                             malwareScanResult = result
                                             isScanningMalware = false
@@ -1715,6 +1739,60 @@ fun ShieldTab(theme: AppThemePreset) {
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 12.sp
                                 )
+                            }
+                        }
+
+                        if (isScanningMalware) {
+                            Spacer(modifier = Modifier.height(10.dp))
+                            val fraction = if (scanProgressTotal > 0) {
+                                (scanProgressCurrent.toFloat() / scanProgressTotal.toFloat()).coerceIn(0f, 1f)
+                            } else 0f
+                            val pct = (fraction * 100).toInt()
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(theme.bg)
+                                    .border(1.dp, theme.accent.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
+                                    .padding(10.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        if (scanProgressTotal > 0) "Scanning $scanProgressCurrent / $scanProgressTotal apps" else "Reading installed packages...",
+                                        color = theme.textPrimary,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 12.sp,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Text(
+                                        "$pct%",
+                                        color = theme.accent,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 12.sp
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(6.dp))
+                                LinearProgressIndicator(
+                                    progress = { fraction },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(6.dp)
+                                        .clip(RoundedCornerShape(3.dp)),
+                                    color = theme.accent,
+                                    trackColor = theme.surface
+                                )
+                                if (scanCurrentApp.isNotBlank()) {
+                                    Spacer(modifier = Modifier.height(5.dp))
+                                    Text(
+                                        "Checking DEX & Cert: $scanCurrentApp",
+                                        color = theme.textSecondary,
+                                        fontSize = 11.sp,
+                                        maxLines = 1
+                                    )
+                                }
                             }
                         }
 
@@ -2437,6 +2515,7 @@ fun ToolsTab(theme: AppThemePreset) {
         }
     }
 }
+
 
 
 
