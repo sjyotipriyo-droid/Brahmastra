@@ -273,7 +273,7 @@ fun BrahmastraMainShell(
                     Spacer(modifier = Modifier.width(12.dp))
                     Column {
                         Text("Brahmastra", color = theme.textPrimary, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                        Text("v1.1.0 • Signed Release", color = theme.accent, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+                        Text("v1.1.0 â€¢ Signed Release", color = theme.accent, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
             },
@@ -295,7 +295,7 @@ fun BrahmastraMainShell(
                     }
 
                     Text(
-                        "Engineered to defend Android devices against modern RATs, hidden APK droppers, AI-phishing, BLE spam, and privacy leaks — with zero user tracking.",
+                        "Engineered to defend Android devices against modern RATs, hidden APK droppers, AI-phishing, BLE spam, and privacy leaks â€” with zero user tracking.",
                         color = theme.textSecondary,
                         fontSize = 12.sp
                     )
@@ -539,7 +539,7 @@ fun HomeTab(theme: AppThemePreset) {
                         Spacer(modifier = Modifier.width(12.dp))
                         Column {
                             Text("Privacy-First Threat Shield", color = theme.textPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                            Text("HTTPS Rule Sync Only • Zero Telemetry • No File Uploads", color = theme.textSecondary, fontSize = 12.sp)
+                            Text("HTTPS Rule Sync Only â€¢ Zero Telemetry â€¢ No File Uploads", color = theme.textSecondary, fontSize = 12.sp)
                         }
                     }
                 }
@@ -554,9 +554,9 @@ fun HomeTab(theme: AppThemePreset) {
                         Text("Working Modes", color = theme.textPrimary, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                         val expireAtMs = prefs.getLong("mode_expire_at", 0L)
                         val minsLeft = ((expireAtMs - System.currentTimeMillis()) / 60_000L).toInt()
-                        val timerTag = if (!activeMode.equals("Normal", ignoreCase = true) && minsLeft > 0) " • Auto-off in ${minsLeft}m" else ""
+                        val timerTag = if (!activeMode.equals("Normal", ignoreCase = true) && minsLeft > 0) " â€¢ Auto-off in ${minsLeft}m" else ""
                         Text(
-                            (activeProfile?.let { "${it.name} • ${it.shortSummary()}" } ?: activeMode) + timerTag,
+                            (activeProfile?.let { "${it.name} â€¢ ${it.shortSummary()}" } ?: activeMode) + timerTag,
                             color = theme.textSecondary,
                             fontSize = 12.sp
                         )
@@ -676,8 +676,8 @@ fun HomeTab(theme: AppThemePreset) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text("Edge-Docked Floating Toggle", color = theme.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                             Text(
-                                if (floatingEnabled) "Active on screen edge • Synced with custom modes"
-                                else "Snaps to screen edge • Separate Portrait & Landscape positions",
+                                if (floatingEnabled) "Active on screen edge â€¢ Synced with custom modes"
+                                else "Snaps to screen edge â€¢ Separate Portrait & Landscape positions",
                                 color = theme.textSecondary,
                                 fontSize = 12.sp
                             )
@@ -854,19 +854,19 @@ fun CustomModeEditorOverlay(
     )
 
     fun facePreviewGlyph(style: String): String = when {
-        style.startsWith("CUSTOM:") -> style.removePrefix("CUSTOM:").trim().take(4).ifEmpty { "★" }
+        style.startsWith("CUSTOM:") -> style.removePrefix("CUSTOM:").trim().take(4).ifEmpty { "â˜…" }
         style == "NORMAL" -> "^ ^"
-        style == "STUDY" -> "— —"
+        style == "STUDY" -> "â€” â€”"
         style == "GAMING" -> "\\ /"
         style == "SLEEP" -> "u u"
-        style == "WORK" -> "[• •]"
+        style == "WORK" -> "[â€¢ â€¢]"
         style == "WINK" -> "^ -"
-        style == "COOL" -> "■ ■"
-        style == "BOLT" -> "⚡"
-        style == "STAR" -> "★"
-        style == "SHIELD" -> "◆"
-        style == "DEAD" -> "× ×"
-        else -> "[• •]"
+        style == "COOL" -> "â–  â– "
+        style == "BOLT" -> "âš¡"
+        style == "STAR" -> "â˜…"
+        style == "SHIELD" -> "â—†"
+        style == "DEAD" -> "Ã— Ã—"
+        else -> "[â€¢ â€¢]"
     }
 
     @Composable
@@ -928,7 +928,7 @@ fun CustomModeEditorOverlay(
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        "Live Orb Preview • $colorHex",
+                        "Live Orb Preview â€¢ $colorHex",
                         color = theme.textSecondary,
                         fontSize = 11.5.sp
                     )
@@ -1255,7 +1255,7 @@ fun CustomModeEditorOverlay(
                                         faceStyle = "CUSTOM:$trimmed"
                                     }
                                 },
-                                label = { Text("Or Type Your Own (max 4 chars: >_<, o_O, ⚡)") },
+                                label = { Text("Or Type Your Own (max 4 chars: >_<, o_O, âš¡)") },
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(10.dp),
@@ -1472,7 +1472,7 @@ fun AutoReplyExpandableCard(theme: AppThemePreset) {
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text("Smart Auto-Reply (On-Device)", color = theme.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                    Text("Humanized 2s–10s delay • Zero cloud", color = theme.textSecondary, fontSize = 12.sp)
+                    Text("Humanized 2sâ€“10s delay â€¢ Zero cloud", color = theme.textSecondary, fontSize = 12.sp)
                 }
                 Switch(
                     checked = autoReplyOn,
@@ -1748,7 +1748,7 @@ fun ShieldTab(theme: AppThemePreset) {
                     ) {
                         Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
                             Text(
-                                if (travelState == "ALARM") "🚨 ANTI-THEFT SIREN ACTIVE" else "⚠️ 5-SECOND GRACE WINDOW",
+                                if (travelState == "ALARM") "ðŸš¨ ANTI-THEFT SIREN ACTIVE" else "âš ï¸ 5-SECOND GRACE WINDOW",
                                 color = Color.White,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 15.sp
@@ -1801,7 +1801,7 @@ fun ShieldTab(theme: AppThemePreset) {
 
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            "Threat DB v${rulesInfo.version} (${rulesInfo.updated}) • ${rulesInfo.badDomains.size} domains • DEX + Cert-Pinning",
+                            "Threat DB v${rulesInfo.version} (${rulesInfo.updated}) â€¢ ${rulesInfo.badDomains.size} domains â€¢ DEX + Cert-Pinning",
                             color = theme.accent,
                             fontSize = 11.sp
                         )
@@ -1940,7 +1940,7 @@ fun ShieldTab(theme: AppThemePreset) {
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
-                                        "✓ Clean — Scanned ${res.totalAppsScanned} user apps. Zero RATs or hidden droppers found.",
+                                        "âœ“ Clean â€” Scanned ${res.totalAppsScanned} user apps. Zero RATs or hidden droppers found.",
                                         color = Color(0xFF22C55E),
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.SemiBold
@@ -1948,7 +1948,7 @@ fun ShieldTab(theme: AppThemePreset) {
                                 }
                             } else {
                                 Text(
-                                    "⚠ ${res.threats.size} Suspicious App(s) Found (Scanned ${res.totalAppsScanned} apps):",
+                                    "âš  ${res.threats.size} Suspicious App(s) Found (Scanned ${res.totalAppsScanned} apps):",
                                     color = Color(0xFFF87171),
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 12.sp
@@ -1989,14 +1989,14 @@ fun ShieldTab(theme: AppThemePreset) {
                                             }
                                             Spacer(modifier = Modifier.height(4.dp))
                                             Text(
-                                                "Type: ${threat.threatCategory} • Via: ${threat.installSource}",
+                                                "Type: ${threat.threatCategory} â€¢ Via: ${threat.installSource}",
                                                 color = Color(0xFFFBBF24),
                                                 fontSize = 11.5.sp,
                                                 fontWeight = FontWeight.SemiBold
                                             )
                                             Spacer(modifier = Modifier.height(4.dp))
                                             threat.behaviors.forEach { b ->
-                                                Text("• $b", color = theme.textSecondary, fontSize = 11.sp)
+                                                Text("â€¢ $b", color = theme.textSecondary, fontSize = 11.sp)
                                             }
                                             Spacer(modifier = Modifier.height(8.dp))
                                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -2148,7 +2148,7 @@ fun ShieldTab(theme: AppThemePreset) {
                                         .padding(10.dp)
                                 ) {
                                     Text(
-                                        "✓ Clean — Checked ${res.totalApksFound} APK file(s) in Downloads/WhatsApp/Telegram. Zero malicious APKs found.",
+                                        "âœ“ Clean â€” Checked ${res.totalApksFound} APK file(s) in Downloads/WhatsApp/Telegram. Zero malicious APKs found.",
                                         color = Color(0xFF22C55E),
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.SemiBold
@@ -2156,7 +2156,7 @@ fun ShieldTab(theme: AppThemePreset) {
                                 }
                             } else {
                                 Text(
-                                    "⚠ ${res.threats.size} Risky APK File(s) Found (out of ${res.totalApksFound}):",
+                                    "âš  ${res.threats.size} Risky APK File(s) Found (out of ${res.totalApksFound}):",
                                     color = Color(0xFFF87171),
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 12.sp
@@ -2175,7 +2175,7 @@ fun ShieldTab(theme: AppThemePreset) {
                                             Row(verticalAlignment = Alignment.CenterVertically) {
                                                 Column(modifier = Modifier.weight(1f)) {
                                                     Text(apk.fileName, color = theme.textPrimary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                                                    Text("${apk.folderLabel} • ${apk.packageName}", color = theme.textSecondary, fontSize = 10.5.sp)
+                                                    Text("${apk.folderLabel} â€¢ ${apk.packageName}", color = theme.textSecondary, fontSize = 10.5.sp)
                                                 }
                                                 Surface(color = Color(0xFFDC2626).copy(alpha = 0.2f), shape = RoundedCornerShape(6.dp)) {
                                                     Text(
@@ -2191,7 +2191,7 @@ fun ShieldTab(theme: AppThemePreset) {
                                             Text(apk.threatCategory, color = Color(0xFFFBBF24), fontWeight = FontWeight.SemiBold, fontSize = 11.5.sp)
                                             Spacer(modifier = Modifier.height(4.dp))
                                             apk.behaviors.forEach { b ->
-                                                Text("• $b", color = theme.textSecondary, fontSize = 11.sp)
+                                                Text("â€¢ $b", color = theme.textSecondary, fontSize = 11.sp)
                                             }
                                             Spacer(modifier = Modifier.height(8.dp))
                                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -2414,7 +2414,7 @@ fun ShieldTab(theme: AppThemePreset) {
                         if (travelGuardOn) {
                             Spacer(modifier = Modifier.height(8.dp))
                             Text(
-                                "Status: $travelState • Last device: $trackedDevice",
+                                "Status: $travelState â€¢ Last device: $trackedDevice",
                                 color = theme.accent,
                                 fontSize = 11.5.sp,
                                 fontWeight = FontWeight.Medium
@@ -2525,7 +2525,7 @@ fun ShieldTab(theme: AppThemePreset) {
                                     ) {
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(
-                                                (if (check.isSafe) "✓ " else "⚠ ") + check.title,
+                                                (if (check.isSafe) "âœ“ " else "âš  ") + check.title,
                                                 color = if (check.isSafe) Color(0xFF22C55E) else Color(0xFFF87171),
                                                 fontWeight = FontWeight.Bold,
                                                 fontSize = 12.5.sp
@@ -2855,7 +2855,7 @@ fun WhatsAppStyleContactPickerDialog(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(item.name, color = theme.textPrimary, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                                     Text(
-                                        if (isAlready) "${item.number} • Already VIP" else item.number,
+                                        if (isAlready) "${item.number} â€¢ Already VIP" else item.number,
                                         color = theme.textSecondary,
                                         fontSize = 12.sp
                                     )
@@ -2896,28 +2896,18 @@ fun ToolsTab(theme: AppThemePreset) {
     val context = LocalContext.current
     val uiScope = rememberCoroutineScope()
 
-    // 1. PDF Toolkit state
+    // 1. PDF Toolkit state (Batch Queue + Zero-RAM Streaming)
+    var pdfQueue by remember { mutableStateOf<List<Uri>>(emptyList()) }
     var pdfStatus by remember { mutableStateOf("") }
     var isBuildingPdf by remember { mutableStateOf(false) }
+    var pdfCurrentPage by remember { mutableStateOf(0) }
+    var pdfTotalPages by remember { mutableStateOf(0) }
     val pdfPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
         if (uris.isNotEmpty()) {
-            isBuildingPdf = true
-            pdfStatus = "Creating PDF from ${uris.size} image(s)..."
-            uiScope.launch {
-                val res = withContext(Dispatchers.IO) {
-                    com.jyotipriyo.brahmastra.services.PrivacyToolsHelper.imagesToPdf(context, uris)
-                }
-                isBuildingPdf = false
-                res.onSuccess { name ->
-                    pdfStatus = "✓ Saved in Downloads: $name"
-                    Toast.makeText(context, "PDF saved: $name", Toast.LENGTH_LONG).show()
-                }.onFailure { err ->
-                    pdfStatus = "Error: ${err.message}"
-                }
-            }
+            pdfQueue = pdfQueue + uris
+            pdfStatus = "${pdfQueue.size} photo(s) ready in queue — tap Add More or Create PDF."
         }
     }
-
     // 2. EXIF Stripper state
     var exifStatus by remember { mutableStateOf("") }
     var lastCleanPhotoUri by remember { mutableStateOf<Uri?>(null) }
@@ -2930,7 +2920,7 @@ fun ToolsTab(theme: AppThemePreset) {
                 }
                 res.onSuccess { (name, savedUri) ->
                     lastCleanPhotoUri = savedUri
-                    exifStatus = "✓ Metadata wiped! Saved: Pictures/Brahmastra_Clean/$name"
+                    exifStatus = "âœ“ Metadata wiped! Saved: Pictures/Brahmastra_Clean/$name"
                     Toast.makeText(context, "EXIF stripped cleanly!", Toast.LENGTH_SHORT).show()
                 }.onFailure { err ->
                     exifStatus = "Error: ${err.message}"
@@ -2981,11 +2971,11 @@ fun ToolsTab(theme: AppThemePreset) {
         modifier = Modifier.fillMaxSize().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Tool 1: Image to PDF Toolkit
+        // Tool 1: Image to PDF Toolkit (Streaming 200-500+ Pages)
         item {
             Card(
                 colors = CardDefaults.cardColors(containerColor = theme.surface),
-                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.06f)),
+                border = BorderStroke(1.dp, if (pdfQueue.isNotEmpty()) theme.accent.copy(alpha = 0.4f) else Color.White.copy(alpha = 0.06f)),
                 shape = RoundedCornerShape(16.dp)
             ) {
                 Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
@@ -2997,27 +2987,91 @@ fun ToolsTab(theme: AppThemePreset) {
                         Spacer(modifier = Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text("Image to PDF Toolkit", color = theme.textPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                            Text("Combine photos into an offline PDF in Downloads", color = theme.textSecondary, fontSize = 12.sp)
+                            Text("Streaming engine • 200–500+ pages, zero RAM crash", color = theme.textSecondary, fontSize = 12.sp)
+                        }
+                        if (pdfQueue.isNotEmpty() && !isBuildingPdf) {
+                            TextButton(onClick = {
+                                pdfQueue = emptyList()
+                                pdfStatus = ""
+                            }) {
+                                Text("Clear", color = Color(0xFFF87171), fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                            }
                         }
                     }
                     Spacer(modifier = Modifier.height(10.dp))
-                    Button(
-                        onClick = { if (!isBuildingPdf) pdfPicker.launch("image/*") },
-                        enabled = !isBuildingPdf,
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.buttonColors(containerColor = theme.accent, contentColor = theme.bg),
-                        shape = RoundedCornerShape(10.dp)
-                    ) {
-                        Text(if (isBuildingPdf) "Building PDF..." else "Pick Images & Create PDF", fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        OutlinedButton(
+                            onClick = { if (!isBuildingPdf) pdfPicker.launch("image/*") },
+                            enabled = !isBuildingPdf,
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, theme.accent.copy(alpha = 0.55f))
+                        ) {
+                            Text(
+                                if (pdfQueue.isEmpty()) "+ Add Photos" else "+ Add More (${pdfQueue.size})",
+                                color = theme.accent,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 12.sp
+                            )
+                        }
+                        Button(
+                            onClick = {
+                                if (!isBuildingPdf && pdfQueue.isNotEmpty()) {
+                                    val batch = pdfQueue
+                                    isBuildingPdf = true
+                                    pdfCurrentPage = 0
+                                    pdfTotalPages = batch.size
+                                    pdfStatus = "Streaming ${batch.size} page(s) to PDF..."
+                                    val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+                                    uiScope.launch {
+                                        val res = withContext(Dispatchers.IO) {
+                                            com.jyotipriyo.brahmastra.services.PrivacyToolsHelper.imagesToPdfStreaming(context, batch) { cur, tot ->
+                                                mainHandler.post {
+                                                    pdfCurrentPage = cur
+                                                    pdfTotalPages = tot
+                                                }
+                                            }
+                                        }
+                                        isBuildingPdf = false
+                                        res.onSuccess { (name, count) ->
+                                            pdfQueue = emptyList()
+                                            pdfStatus = "✓ Saved in Downloads: $name ($count pages)"
+                                            Toast.makeText(context, "PDF saved ($count pages): $name", Toast.LENGTH_LONG).show()
+                                        }.onFailure { err ->
+                                            pdfStatus = "Error: ${err.message}"
+                                        }
+                                    }
+                                }
+                            },
+                            enabled = !isBuildingPdf && pdfQueue.isNotEmpty(),
+                            modifier = Modifier.weight(1f),
+                            colors = ButtonDefaults.buttonColors(containerColor = theme.accent, contentColor = theme.bg),
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Text(
+                                if (isBuildingPdf) "Building..." else "Create PDF",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 12.sp
+                            )
+                        }
                     }
-                    if (pdfStatus.isNotBlank()) {
+                    if (isBuildingPdf && pdfTotalPages > 0) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        LinearProgressIndicator(
+                            progress = { (pdfCurrentPage.toFloat() / pdfTotalPages.toFloat()).coerceIn(0f, 1f) },
+                            modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)),
+                            color = theme.accent,
+                            trackColor = theme.bg
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text("Streaming page $pdfCurrentPage / $pdfTotalPages...", color = theme.textSecondary, fontSize = 11.sp)
+                    } else if (pdfStatus.isNotBlank()) {
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(pdfStatus, color = if (pdfStatus.startsWith("✓")) Color(0xFF22C55E) else theme.textSecondary, fontSize = 11.5.sp)
                     }
                 }
             }
         }
-
         // Tool 2: Photo EXIF Stripper
         item {
             Card(
@@ -3066,7 +3120,7 @@ fun ToolsTab(theme: AppThemePreset) {
                     }
                     if (exifStatus.isNotBlank()) {
                         Spacer(modifier = Modifier.height(6.dp))
-                        Text(exifStatus, color = if (exifStatus.startsWith("✓")) Color(0xFF22C55E) else theme.textSecondary, fontSize = 11.5.sp)
+                        Text(exifStatus, color = if (exifStatus.startsWith("âœ“")) Color(0xFF22C55E) else theme.textSecondary, fontSize = 11.5.sp)
                     }
                 }
             }
